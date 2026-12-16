@@ -5,7 +5,7 @@ import {
 } from '@fluentui/react-components';
 import {
   ArrowRepeatAll16Regular, Checkmark20Regular, Mail16Regular, Snooze20Regular, Edit20Regular, Delete20Regular,
-  Note16Regular, Clock16Regular,
+  Note16Regular, Clock16Regular, Star20Filled, Star20Regular, Star16Filled, TaskListSquareLtr16Regular,
 } from '@fluentui/react-icons';
 import { describeDue, isOverdue } from '../core/tasks.js';
 import { call } from './useNudge.js';
@@ -53,7 +53,23 @@ const useStyles = makeStyles({
   actions: { display: 'flex', gap: tokens.spacingHorizontalXS },
   // Edit and delete show on hover or keyboard focus, so a long list stays calm.
   quiet: { opacity: 0, transitionProperty: 'opacity', transitionDuration: '120ms' },
+  star: { color: tokens.colorPaletteMarigoldForeground1 },
+  stepsDone: { color: tokens.colorPaletteGreenForeground1 },
 });
+
+export function StarButton({ task, className }) {
+  const s = useStyles();
+  const on = !!task.important;
+  return (
+    <Tooltip content={on ? 'Remove star' : 'Star: always shown first'} relationship="label">
+      <Button
+        className={on ? s.star : className} appearance="subtle" aria-pressed={on}
+        icon={on ? <Star20Filled /> : <Star20Regular />}
+        onClick={() => call('task:mark', task.id, { important: !on })}
+      />
+    </Tooltip>
+  );
+}
 
 export function SnoozeMenu({ ids, now, appearance = 'subtle', label }) {
   return (
@@ -112,6 +128,15 @@ export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
               {task.time && !task.done && <Clock16Regular aria-hidden />}{due}
             </span>
           )}
+          {compact && task.important && <span className={mergeClasses(s.icon, s.star)}><Star16Filled aria-label="Starred" /></span>}
+          {task.steps?.length > 0 && (() => {
+            const n = task.steps.filter((x) => x.done).length;
+            return (
+              <span className={mergeClasses(s.icon, n === task.steps.length && s.stepsDone)}>
+                <TaskListSquareLtr16Regular aria-hidden />{n}/{task.steps.length}<span className="sr-only"> steps done</span>
+              </span>
+            );
+          })()}
           {task.repeat && <span className={s.icon}><ArrowRepeatAll16Regular aria-label="Repeats" />{task.repeat}</span>}
           {task.mail && <span className={s.icon}><Mail16Regular aria-label="From email" />{task.mail.from || 'Email'}</span>}
           {task.note && !compact && <span className={s.icon}><Note16Regular aria-hidden />Note</span>}
@@ -124,6 +149,7 @@ export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
               <Button appearance="subtle" icon={<Mail16Regular />} onClick={() => call('outlook:open', task.mail)} />
             </Tooltip>
           )}
+          {!compact && <StarButton task={task} className={quiet} />}
           <SnoozeMenu ids={[task.id]} now={now} label={compact ? 'Snooze' : undefined} appearance={compact ? 'secondary' : 'subtle'} />
           {compact && (
             <Button appearance="secondary" icon={<Checkmark20Regular />} onClick={finish}>Done</Button>

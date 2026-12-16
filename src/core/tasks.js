@@ -83,7 +83,7 @@ export function makeTask(fields, now = new Date()) {
   const stamp = now.toISOString();
   const t = {
     id: newId(), title: '', note: '', due: null, time: null, repeat: null, anchorDay: null,
-    done: false, doneAt: null, deleted: false, snoozedUntil: null, mail: null,
+    done: false, doneAt: null, deleted: false, snoozedUntil: null, mail: null, important: false, steps: [],
     overdueMailedFor: null, createdAt: stamp, updatedAt: stamp,
     ...fields,
   };
@@ -105,12 +105,29 @@ export function complete(task, now = new Date()) {
   let due = nextDue(task.due, task.repeat, task.anchorDay);
   while (due < today) due = nextDue(due, task.repeat, task.anchorDay);
   const doneCopy = { ...task, id: newId(), repeat: null, done: true, doneAt: stamp, snoozedUntil: null, createdAt: stamp, updatedAt: stamp };
-  return { task: { ...task, due, snoozedUntil: null, overdueMailedFor: null, updatedAt: stamp }, doneCopy };
+  // Next round starts with a fresh checklist.
+  const steps = (task.steps ?? []).map((x) => ({ ...x, done: false }));
+  return { task: { ...task, due, steps, snoozedUntil: null, overdueMailedFor: null, updatedAt: stamp }, doneCopy };
+}
+
+/**
+ * Uganda Revenue Authority monthly returns: due by the 15th of the month after the period
+ * (ura.go.ug, "File a Tax Return"). Returns task fields for the next 15th on or after today.
+ */
+export function uraMonthlyReturns(now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth() + (now.getDate() > 15 ? 1 : 0), 15);
+  const due = ymd(d);
+  return [
+    { title: 'File and pay PAYE return (URA)', template: 'ura-paye' },
+    { title: 'File and pay withholding tax return (URA)', template: 'ura-wht' },
+    { title: 'File VAT return and pay VAT (URA)', template: 'ura-vat' },
+  ].map((t) => ({ ...t, due, repeat: 'monthly', anchorDay: 15, important: true, note: 'Due by the 15th for last month. Late filing attracts penalties and interest.' }));
 }
 
 export const isSnoozed = (t, now) => !!t.snoozedUntil && new Date(t.snoozedUntil) > now;
 
-const byDue = (a, b) => (dueAt(a) - dueAt(b)) || a.createdAt.localeCompare(b.createdAt);
+// Starred tasks lead their group; then earliest due.
+const byDue = (a, b) => (!!b.important - !!a.important) || (dueAt(a) - dueAt(b)) || a.createdAt.localeCompare(b.createdAt);
 
 /** What the pop-up shows: overdue first, then due today; snoozed ones are left out. */
 export function popupSelection(tasks, now) {
@@ -137,7 +154,7 @@ export function views(tasks, now) {
     doneToday: tasks.filter((t) => t.done && !t.deleted && t.doneAt && ymd(new Date(t.doneAt)) === today)
       .sort((a, b) => b.doneAt.localeCompare(a.doneAt)),
     upcoming: open.filter((t) => t.due && t.due > today).sort(byDue),
-    inbox: open.filter((t) => !t.due).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    inbox: open.filter((t) => !t.due).sort((a, b) => (!!b.important - !!a.important) || a.createdAt.localeCompare(b.createdAt)),
     done: tasks.filter((t) => t.done && !t.deleted).sort((a, b) => b.doneAt.localeCompare(a.doneAt)),
   };
 }

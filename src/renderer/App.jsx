@@ -1,20 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   NavDrawer, NavDrawerHeader, NavDrawerBody, NavDrawerFooter, NavItem, CounterBadge, Title1, Subtitle2, Text, Caption1,
   MessageBar, MessageBarBody, MessageBarActions, Button, Skeleton, SkeletonItem, ProgressBar, Field, Image,
+  Toaster, Toast, ToastTitle, ToastBody, useToastController, useId,
   makeStyles, mergeClasses, tokens,
 } from '@fluentui/react-components';
 import {
   CalendarToday20Regular, CalendarToday20Filled, CalendarLtr20Regular, CalendarLtr20Filled, TrayItemAdd20Regular, TrayItemAdd20Filled,
   CheckmarkCircle20Regular, CheckmarkCircle20Filled, Settings20Regular, Settings20Filled, Dismiss16Regular, bundleIcon,
-  CheckmarkStarburst24Regular,
+  CheckmarkStarburst24Regular, Search20Regular,
 } from '@fluentui/react-icons';
-import { views, parseYmd } from '../core/tasks.js';
+import { views, parseYmd, ymd, isSnoozed } from '../core/tasks.js';
 import { useNudge, call } from './useNudge.js';
 import TaskRow from './TaskRow.jsx';
 import AddBox from './AddBox.jsx';
 import EditDrawer from './EditDrawer.jsx';
 import Settings from './Settings.jsx';
+import UpNext from './UpNext.jsx';
+import CommandPalette from './CommandPalette.jsx';
 
 const Today = bundleIcon(CalendarToday20Filled, CalendarToday20Regular);
 const Upcoming = bundleIcon(CalendarLtr20Filled, CalendarLtr20Regular);
@@ -57,16 +60,31 @@ const useStyles = makeStyles({
     padding: `${tokens.spacingVerticalXL} ${tokens.spacingHorizontalXL}`,
     backgroundColor: 'var(--nudge-layer)', border: '1px solid var(--nudge-layer-stroke)', borderRadius: tokens.borderRadiusXLarge,
   },
-  emptyIcon: { color: tokens.colorPaletteGreenForeground1, fontSize: '32px' },
+  emptyIcon: {
+    color: tokens.colorPaletteGreenForeground1, fontSize: '32px',
+    animationName: { from: { transform: 'scale(0.4) rotate(-30deg)', opacity: 0 }, to: { transform: 'none', opacity: 1 } },
+    animationDuration: '420ms', animationTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    '@media (prefers-reduced-motion: reduce)': { animationName: 'none' },
+  },
+  search: { justifyContent: 'flex-start', width: '100%', color: tokens.colorNeutralForeground2, fontWeight: tokens.fontWeightRegular },
+  searchKey: { marginLeft: 'auto', color: tokens.colorNeutralForeground3 },
+  week: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: tokens.spacingHorizontalXS },
+  day: {
+    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', minWidth: 0, height: 'auto',
+    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalXS}`,
+    backgroundColor: 'var(--nudge-layer)', border: '1px solid var(--nudge-layer-stroke)', borderRadius: tokens.borderRadiusLarge,
+  },
+  dayNum: { fontSize: tokens.fontSizeBase500, fontWeight: tokens.fontWeightSemibold, lineHeight: tokens.lineHeightBase500, fontVariantNumeric: 'tabular-nums' },
+  dayCount: { color: tokens.colorBrandForeground1, fontWeight: tokens.fontWeightSemibold },
   emptyText: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXS },
   muted: { color: tokens.colorNeutralForeground3 },
 });
 
-function Section({ title, tasks, now, onEdit, late, onDeleted }) {
+function Section({ title, tasks, now, onEdit, late, onDeleted, id }) {
   const s = useStyles();
   if (!tasks.length) return null;
   return (
-    <section className={s.section} aria-label={title}>
+    <section className={s.section} aria-label={title} id={id}>
       <div className={s.sectionHead}>
         <Subtitle2 className={late ? s.lateHead : undefined}>{title}</Subtitle2>
         <Caption1 className={s.muted}>{tasks.length}</Caption1>
@@ -89,6 +107,29 @@ function Empty({ title, children }) {
 }
 
 const greeting = (now) => (now.getHours() < 12 ? 'Good morning' : now.getHours() < 17 ? 'Good afternoon' : 'Good evening');
+/** The next seven days at a glance; a click scrolls to that day. */
+function WeekStrip({ now, upcoming }) {
+  const s = useStyles();
+  const days = Array.from({ length: 7 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1 + i));
+  return (
+    <div className={s.week} role="group" aria-label="Next seven days">
+      {days.map((d) => {
+        const key = ymd(d);
+        const n = upcoming.filter((t) => t.due === key).length;
+        return (
+          <Button key={key} className={s.day} appearance="subtle" disabled={!n}
+            aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}: ${n} task${n === 1 ? '' : 's'}`}
+            onClick={() => document.getElementById(`day-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            <Caption1>{d.toLocaleDateString(undefined, { weekday: 'short' })}</Caption1>
+            <span className={s.dayNum}>{d.getDate()}</span>
+            <Caption1 className={n ? s.dayCount : undefined}>{n ? `${n} task${n === 1 ? '' : 's'}` : 'Free'}</Caption1>
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 const dayHeading = (ymdStr) => parseYmd(ymdStr).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 
 export default function App() {
@@ -97,6 +138,38 @@ export default function App() {
   const [page, setPage] = useState('today');
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [palette, setPalette] = useState(false);
+  const toasterId = useId('toaster');
+  const { dispatchToast } = useToastController(toasterId);
+  const prevLeft = useRef(null);
+
+  // Ctrl+K: search and commands. Ctrl+N: jump to the add box.
+  useEffect(() => {
+    const f = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        setPage((p) => (p === 'done' || p === 'settings' ? 'today' : p));
+        setTimeout(() => document.querySelector('main input[type="text"]')?.focus(), 0);
+      }
+    };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  }, []);
+
+  const counts = data && views(data.tasks, now);
+  const leftNow = counts ? counts.overdue.length + counts.today.length : null;
+  // Celebrate the moment the day is cleared, not every time the page loads empty.
+  useEffect(() => {
+    if (leftNow === null) return;
+    if (prevLeft.current > 0 && leftNow === 0 && counts.doneToday.length > 0) {
+      dispatchToast(
+        <Toast><ToastTitle>All done for today</ToastTitle><ToastBody>{counts.doneToday.length} finished. Nothing else is due.</ToastBody></Toast>,
+        { intent: 'success', timeout: 6000 },
+      );
+    }
+    prevLeft.current = leftNow;
+  }, [leftNow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!data) {
     return (
@@ -104,7 +177,9 @@ export default function App() {
     );
   }
 
-  const v = views(data.tasks, now);
+  const v = counts;
+  const next = [...v.overdue, ...v.today].find((t) => !isSnoozed(t, now));
+  const notNext = (list) => list.filter((t) => t !== next);
   const leftToday = v.overdue.length + v.today.length;
   const totalToday = leftToday + v.doneToday.length;
   const onDeleted = (t) => setNotice({ intent: 'info', text: `Deleted “${t.title}”.`, undo: t.id });
@@ -134,8 +209,9 @@ export default function App() {
           )}
         </header>
         <div className={s.composer}><AddBox now={now} onOutlookResult={onOutlook} /></div>
-        <Section onDeleted={onDeleted} title="Overdue" late tasks={v.overdue} now={now} onEdit={setEditing} />
-        <Section onDeleted={onDeleted} title="Due today" tasks={v.today} now={now} onEdit={setEditing} />
+        {next && <UpNext key={next.id} task={next} now={now} onEdit={setEditing} />}
+        <Section onDeleted={onDeleted} title="Overdue" late tasks={notNext(v.overdue)} now={now} onEdit={setEditing} />
+        <Section onDeleted={onDeleted} title={next && !v.overdue.length ? 'Later today' : 'Due today'} tasks={notNext(v.today)} now={now} onEdit={setEditing} />
         {!leftToday && <Empty title="All clear for today.">Add something above, or look ahead in Upcoming.</Empty>}
         {v.inbox.length > 0 && leftToday === 0 && (
           <Button appearance="secondary" onClick={() => setPage('inbox')}>Plan {v.inbox.length} undated task{v.inbox.length > 1 ? 's' : ''}</Button>
@@ -147,7 +223,8 @@ export default function App() {
       <>
         <header className={s.head}><Title1 as="h1" className={s.title}>Upcoming</Title1><Text className={s.summary}>Everything with a date after today.</Text></header>
         <div className={s.composer}><AddBox now={now} onOutlookResult={onOutlook} /></div>
-        {upcomingByDay.map(([day, list]) => <Section onDeleted={onDeleted} key={day} title={dayHeading(day)} tasks={list} now={now} onEdit={setEditing} />)}
+        <WeekStrip now={now} upcoming={v.upcoming} />
+        {upcomingByDay.map(([day, list]) => <Section id={`day-${day}`} onDeleted={onDeleted} key={day} title={dayHeading(day)} tasks={list} now={now} onEdit={setEditing} />)}
         {!upcomingByDay.length && <Empty title="Nothing scheduled after today.">Type a day into a task, like “PAYE return 15 January”.</Empty>}
       </>
     ),
@@ -181,6 +258,9 @@ export default function App() {
       <NavDrawer className={s.nav} open type="inline" selectedValue={page} onNavItemSelect={(_, d) => setPage(d.value)}>
         <NavDrawerHeader>
           <div className={s.brand}><Image src="./icon.png" width={24} height={24} alt="" /><Subtitle2>Nudge</Subtitle2></div>
+          <Button className={s.search} appearance="subtle" icon={<Search20Regular />} onClick={() => setPalette(true)}>
+            Search<Caption1 className={s.searchKey}>Ctrl K</Caption1>
+          </Button>
         </NavDrawerHeader>
         <NavDrawerBody>
           <NavItem className={mergeClasses(s.navItem, page === 'today' && s.navSelected)} value="today" icon={<Today />}>Today {v.overdue.length ? count(v.overdue.length, 'danger') : count(v.today.length, 'brand')}</NavItem>
@@ -208,6 +288,8 @@ export default function App() {
         </div>
       </main>
       <EditDrawer task={editing} onClose={() => setEditing(null)} />
+      <CommandPalette open={palette} onClose={() => setPalette(false)} tasks={data.tasks} now={now} onEdit={setEditing} onPage={setPage} />
+      <Toaster toasterId={toasterId} position="bottom-end" />
     </div>
   );
 }

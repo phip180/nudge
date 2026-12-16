@@ -43,3 +43,5 @@ html.glass { --nudge-base: transparent; }
 ::selection { background: #0f6cbd; color: #fff; }
 * { scrollbar-width: thin; scrollbar-color: rgb(128 128 128 / 0.45) transparent; }
 :focus-visible { outline-offset: 2px; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

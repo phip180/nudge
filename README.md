@@ -51,6 +51,14 @@ Nudge also runs as a normal app here (no Outlook, so no emails). Installed in `~
 cd ~/nudge && git pull && npm run dist:linux && pkill -x nudge; rm -rf ~/Apps/Nudge && cp -r release/linux-unpacked ~/Apps/Nudge && setsid ~/Apps/Nudge/nudge >/dev/null 2>&1 &
 ```
 
+**One-time sandbox fix (Ubuntu 24.04+).** Ubuntu blocks Electron's sandbox for apps outside system folders, so a menu launch crashes with `FATAL: The SUID sandbox helper binary was found, but is not configured correctly`. Allow it once with an AppArmor rule (keeps the sandbox on, and survives updates because it follows the path):
+
+```bash
+printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile nudge /home/phip180/Apps/Nudge/nudge flags=(unconfined) {\n  userns,\n  include if exists <local/nudge>\n}\n' > /var/tmp/nudge-apparmor && pkexec sh -c 'install -m 644 /var/tmp/nudge-apparmor /etc/apparmor.d/nudge && apparmor_parser -r /etc/apparmor.d/nudge'
+```
+
+If Nudge moves to another folder, change the path in `/etc/apparmor.d/nudge` and run the `apparmor_parser -r` line again.
+
 ## Develop
 
 Requires Node 22+.

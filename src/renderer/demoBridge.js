@@ -10,10 +10,11 @@ export function installDemoBridge() {
   let tasks = [
     makeTask({ title: 'Sign off Q3 management accounts', due: day(-2) }),
     makeTask({ title: 'Call Musoke about the audit fieldwork dates', due: day(0), time: '09:00' }),
-    makeTask({ title: 'Approve December payroll', due: day(0), time: '15:00' }),
+    makeTask({ title: 'Approve December payroll', due: day(0), time: '15:00', important: true }),
     makeTask({ title: 'Review VAT return draft', due: day(0), repeat: 'monthly', note: 'Draft from Sarah in shared drive.' }),
     makeTask({ title: 'Reply to bank on facility renewal', due: day(0), mail: { entryId: 'x', storeId: 'y', from: 'Stanbic Corporate' } }),
-    makeTask({ title: 'Board pack: finance section', due: day(1), time: '10:00' }),
+    makeTask({ title: 'Board pack: finance section', due: day(1), time: '10:00', steps: [
+      { id: 's1', text: 'Cash-flow forecast', done: true }, { id: 's2', text: 'Variance commentary', done: false }, { id: 's3', text: 'CFO review', done: false }] }),
     makeTask({ title: 'PAYE return', due: day(4), repeat: 'monthly' }),
     makeTask({ title: 'Year-end stock count plan', due: day(9) }),
     makeTask({ title: 'Read new IFRS 18 summary' }),
@@ -33,6 +34,7 @@ export function installDemoBridge() {
     }),
     'task:add': (input) => { const t = makeTask(typeof input === 'string' ? parseQuickAdd(input) : input); tasks.push(t); changed(); return t; },
     'task:update': (id, f) => patch(id, { ...f, snoozedUntil: null }),
+    'task:mark': (id, f) => patch(id, f),
     'task:complete': (id) => {
       const { task, doneCopy } = complete(tasks.find((t) => t.id === id));
       tasks = tasks.map((t) => (t.id === id ? task : t)).concat(doneCopy ? [doneCopy] : []);

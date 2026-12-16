@@ -15,6 +15,7 @@ import { summaryMail, overdueMail, testMail } from '../src/core/mail.js';
 const { autoUpdater } = updaterPkg;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ICON = path.join(here, '..', 'build', 'icon.png');
+const OVERDUE_BADGE = path.join(here, '..', 'build', 'overdue.png');
 const TICK_MS = 30_000;
 // --demo-dir=<dir>: run against a scratch data folder (used for screenshots and testing).
 const demoDir = process.argv.find((a) => a.startsWith('--demo-dir='))?.slice(11);
@@ -49,7 +50,7 @@ function showMain() {
       webPreferences: { preload: path.join(here, 'preload.cjs') },
     });
     load(mainWin, 'main');
-    mainWin.once('ready-to-show', () => mainWin.show());
+    mainWin.once('ready-to-show', () => { mainWin.show(); refreshTray(); });
     // Closing the window keeps Nudge running in the tray; it must keep nagging.
     mainWin.on('close', (e) => { if (!quitting) { e.preventDefault(); mainWin.hide(); } });
   } else {
@@ -198,7 +199,22 @@ function refreshTray() {
   const v = views(store.tasks, new Date());
   const left = v.overdue.length + v.today.length;
   tray.setToolTip(left ? `Nudge: ${v.overdue.length} overdue, ${v.today.length} due today` : 'Nudge: nothing due today');
-  mainWin?.setTitle(left ? `Nudge (${left})` : 'Nudge');
+  if (!mainWin) return;
+  mainWin.setTitle(left ? `Nudge (${left})` : 'Nudge');
+  // Taskbar: red badge while anything is overdue; the button fills as today's tasks get done.
+  if (process.platform === 'win32') {
+    mainWin.setOverlayIcon(v.overdue.length ? nativeImage.createFromPath(OVERDUE_BADGE) : null, v.overdue.length ? `${v.overdue.length} overdue` : '');
+  }
+  const total = left + v.doneToday.length;
+  mainWin.setProgressBar(left && total ? v.doneToday.length / total : -1, { mode: v.overdue.length ? 'error' : 'normal' });
+}
+
+function setJumpList() {
+  if (process.platform !== 'win32') return;
+  app.setUserTasks([
+    { program: process.execPath, arguments: '--quick', title: 'Quick add', description: 'Add a task', iconPath: process.execPath, iconIndex: 0 },
+    { program: process.execPath, arguments: '--popup', title: "Today's nudge", description: 'Show what needs you today', iconPath: process.execPath, iconIndex: 0 },
+  ]);
 }
 
 function makeTray() {
@@ -271,6 +287,13 @@ const handlers = {
   }),
   'task:add': (input) => addTask(input),
   'task:update': (id, fields) => { patch(id, { ...fields, snoozedUntil: null, overdueMailedFor: null }); changed(); },
+  // Star and checklist ticks: no reschedule, so a snooze stays in place.
+  'task:mark': (id, { important, steps }) => {
+    const f = {};
+    if (typeof important === 'boolean') f.important = important;
+    if (Array.isArray(steps)) f.steps = steps.map((x) => ({ id: String(x.id), text: String(x.text).slice(0, 500), done: !!x.done }));
+    patch(id, f); changed();
+  },
   'task:complete': (id) => {
     const t = find(id); if (!t) return;
     const { task, doneCopy } = complete(t);
@@ -308,13 +331,19 @@ for (const [channel, fn] of Object.entries(handlers)) ipcMain.handle(channel, (_
 
 // ---------- start ----------
 
-app.on('second-instance', showMain);
+// Jump-list entries start a second copy with a flag; the running copy acts on it.
+app.on('second-instance', (_e, argv) => {
+  if (argv.includes('--quick')) showQuickAdd();
+  else if (argv.includes('--popup')) showPopup('manual');
+  else showMain();
+});
 app.on('window-all-closed', () => { /* stay in the tray */ });
 app.on('before-quit', () => { quitting = true; });
 
 app.whenReady().then(() => {
   store = openStore(demoDir || app.getPath('userData'));
   makeTray();
+  setJumpList();
   applySystemSettings();
   powerMonitor.on('unlock-screen', onUnlock);
   setInterval(tick, TICK_MS);

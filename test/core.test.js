@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import {
   nextDue, parseYmd, ymd, makeTask, complete, isOverdue, isDueToday, popupSelection,
-  shouldNag, newlyOverdue, overdueMailKey, summaryDue, DEFAULT_SETTINGS, views, describeDue,
+  shouldNag, newlyOverdue, overdueMailKey, summaryDue, DEFAULT_SETTINGS, views, describeDue, uraMonthlyReturns,
 } from '../src/core/tasks.js';
 import { parseQuickAdd } from '../src/core/quickadd.js';
 
@@ -166,4 +166,33 @@ test('quick add reads dates, times and repeats out of the text', () => {
   assert.deepEqual(parseQuickAdd('Board call the 20th at 10am', NOW), { title: 'Board call', due: '2026-12-20', time: '10:00', repeat: null });
   assert.equal(parseQuickAdd('File return 5/1', NOW).due, '2027-01-05', 'day first');
   assert.deepEqual(parseQuickAdd('Audit call the 20th at 2:30', NOW), { title: 'Audit call', due: '2026-12-20', time: '14:30', repeat: null });
+});
+
+test('starred tasks lead their group', () => {
+  const v = views([
+    makeTask({ title: 'early', due: '2026-12-16', time: '11:30' }),
+    makeTask({ title: 'star', due: '2026-12-16', time: '17:00', important: true }),
+    makeTask({ title: 'plain' }),
+    makeTask({ title: 'starInbox', important: true }),
+  ], NOW);
+  assert.deepEqual(v.today.map((t) => t.title), ['star', 'early']);
+  assert.deepEqual(v.inbox.map((t) => t.title), ['starInbox', 'plain']);
+});
+
+test('repeating task starts its next round with a fresh checklist', () => {
+  const t = makeTask({ title: 'Month-end close', due: '2026-12-16', repeat: 'monthly',
+    steps: [{ id: '1', text: 'Bank recs', done: true }, { id: '2', text: 'Accruals', done: false }] });
+  const { task, doneCopy } = complete(t, NOW);
+  assert.equal(task.due, '2027-01-16');
+  assert.ok(task.steps.every((x) => !x.done));
+  assert.equal(doneCopy.steps[0].done, true);
+});
+
+test('URA monthly returns land on the next 15th', () => {
+  assert.equal(uraMonthlyReturns(at('2026-12-16T10:00'))[0].due, '2027-01-15');
+  assert.equal(uraMonthlyReturns(at('2026-12-15T10:00'))[0].due, '2026-12-15');
+  assert.equal(uraMonthlyReturns(at('2026-12-03T10:00'))[0].due, '2026-12-15');
+  const r = uraMonthlyReturns(NOW);
+  assert.equal(r.length, 3);
+  assert.ok(r.every((x) => x.repeat === 'monthly' && x.anchorDay === 15));
 });

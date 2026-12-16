@@ -4,6 +4,7 @@ import {
   Subtitle2, makeStyles, tokens,
 } from '@fluentui/react-components';
 import { call } from './useNudge.js';
+import { uraMonthlyReturns, isOpen } from '../core/tasks.js';
 
 const useStyles = makeStyles({
   page: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalL, maxWidth: '620px' },
@@ -96,6 +97,26 @@ export default function Settings({ data }) {
         <Field label="After unlocking the computer, show the pop-up at most once every">
           <MinutesDropdown value={st.unlockGapMinutes} options={[5, 15, 30, 60]} onChange={(v) => set({ unlockGapMinutes: v })} />
         </Field>
+      </section>
+
+      <section className={s.group} aria-labelledby="h-ura">
+        <Subtitle2 id="h-ura">Tax deadlines (Uganda)</Subtitle2>
+        <Text>
+          Adds three starred tasks that repeat every month on the 15th, when URA expects last month’s PAYE,
+          withholding tax and VAT returns and payments.
+        </Text>
+        {(() => {
+          const have = new Set(data.tasks.filter(isOpen).map((t) => t.template));
+          const missing = uraMonthlyReturns().filter((t) => !have.has(t.template));
+          return (
+            <div className={s.row}>
+              <Button appearance={missing.length ? 'primary' : 'secondary'} disabled={!missing.length}
+                onClick={async () => { for (const t of missing) await call('task:add', t); }}>
+                {missing.length ? 'Add URA monthly returns' : 'Added: see Upcoming'}
+              </Button>
+            </div>
+          );
+        })()}
       </section>
 
       <section className={s.group} aria-labelledby="h-gen">
