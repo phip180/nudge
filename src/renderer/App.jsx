@@ -8,7 +8,7 @@ import {
   CheckmarkCircle20Regular, CheckmarkCircle20Filled, Settings20Regular, Settings20Filled, Dismiss16Regular, bundleIcon,
 } from '@fluentui/react-icons';
 import { views, parseYmd } from '../core/tasks.js';
-import { useNudge } from './useNudge.js';
+import { useNudge, call } from './useNudge.js';
 import TaskRow from './TaskRow.jsx';
 import AddBox from './AddBox.jsx';
 import EditDrawer from './EditDrawer.jsx';
@@ -35,7 +35,7 @@ const useStyles = makeStyles({
   empty: { padding: `${tokens.spacingVerticalXL} ${tokens.spacingHorizontalS}`, color: tokens.colorNeutralForeground3, display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXS },
 });
 
-function Section({ title, tasks, now, onEdit, late }) {
+function Section({ title, tasks, now, onEdit, late, onDeleted }) {
   const s = useStyles();
   if (!tasks.length) return null;
   return (
@@ -44,7 +44,7 @@ function Section({ title, tasks, now, onEdit, late }) {
         <Subtitle2 className={late ? s.lateHead : undefined}>{title}</Subtitle2>
         <Caption1>{tasks.length}</Caption1>
       </div>
-      {tasks.map((t) => <TaskRow key={t.id} task={t} now={now} onEdit={onEdit} />)}
+      {tasks.map((t) => <TaskRow key={t.id} task={t} now={now} onEdit={onEdit} onDeleted={onDeleted} />)}
     </section>
   );
 }
@@ -71,6 +71,7 @@ export default function App() {
 
   const v = views(data.tasks, now);
   const leftToday = v.overdue.length + v.today.length;
+  const onDeleted = (t) => setNotice({ intent: 'info', text: `Deleted “${t.title}”.`, undo: t.id });
   const onOutlook = (r) => setNotice(r.ok ? { intent: 'success', text: `Added “${r.task.title}” to Inbox.` } : { intent: 'error', text: r.error });
 
   const upcomingByDay = Object.entries(v.upcoming.reduce((acc, t) => ((acc[t.due] ??= []).push(t), acc), {}));
@@ -88,20 +89,20 @@ export default function App() {
           </Text>
         </header>
         <AddBox now={now} onOutlookResult={onOutlook} />
-        <Section title="Overdue" late tasks={v.overdue} now={now} onEdit={setEditing} />
-        <Section title="Due today" tasks={v.today} now={now} onEdit={setEditing} />
+        <Section onDeleted={onDeleted} title="Overdue" late tasks={v.overdue} now={now} onEdit={setEditing} />
+        <Section onDeleted={onDeleted} title="Due today" tasks={v.today} now={now} onEdit={setEditing} />
         {!leftToday && <Empty title="Nothing left for today.">Add something above, or look ahead in Upcoming.</Empty>}
         {v.inbox.length > 0 && leftToday === 0 && (
           <Button appearance="secondary" onClick={() => setPage('inbox')}>Plan {v.inbox.length} undated task{v.inbox.length > 1 ? 's' : ''}</Button>
         )}
-        <Section title="Done today" tasks={v.doneToday} now={now} />
+        <Section onDeleted={onDeleted} title="Done today" tasks={v.doneToday} now={now} />
       </>
     ),
     upcoming: (
       <>
         <header className={s.head}><Title2 as="h1">Upcoming</Title2><Text className={s.summary}>Everything with a date after today.</Text></header>
         <AddBox now={now} onOutlookResult={onOutlook} />
-        {upcomingByDay.map(([day, list]) => <Section key={day} title={dayHeading(day)} tasks={list} now={now} onEdit={setEditing} />)}
+        {upcomingByDay.map(([day, list]) => <Section onDeleted={onDeleted} key={day} title={dayHeading(day)} tasks={list} now={now} onEdit={setEditing} />)}
         {!upcomingByDay.length && <Empty title="Nothing scheduled after today.">Type a day into a task, like “PAYE return 15 January”.</Empty>}
       </>
     ),
@@ -109,14 +110,14 @@ export default function App() {
       <>
         <header className={s.head}><Title2 as="h1">Inbox</Title2><Text className={s.summary}>Tasks without a date. Give each one a day so Nudge can remind you.</Text></header>
         <AddBox now={now} onOutlookResult={onOutlook} />
-        <Section title="No date yet" tasks={v.inbox} now={now} onEdit={setEditing} />
+        <Section onDeleted={onDeleted} title="No date yet" tasks={v.inbox} now={now} onEdit={setEditing} />
         {!v.inbox.length && <Empty title="Inbox is clear.">Every task has a date.</Empty>}
       </>
     ),
     done: (
       <>
         <header className={s.head}><Title2 as="h1">Done</Title2><Text className={s.summary}>Untick a task to bring it back.</Text></header>
-        <Section title="Finished" tasks={v.done} now={now} />
+        <Section onDeleted={onDeleted} title="Finished" tasks={v.done} now={now} />
         {!v.done.length && <Empty title="Nothing finished yet.">Ticked-off tasks collect here.</Empty>}
       </>
     ),
@@ -135,7 +136,7 @@ export default function App() {
       <NavDrawer className={s.nav} open type="inline" selectedValue={page} onNavItemSelect={(_, d) => setPage(d.value)}>
         <NavDrawerHeader><Subtitle2 className={s.brand}>Nudge</Subtitle2></NavDrawerHeader>
         <NavDrawerBody>
-          <NavItem value="today" icon={<Today />}>Today {count(leftToday, v.overdue.length ? 'danger' : 'brand')}</NavItem>
+          <NavItem value="today" icon={<Today />}>Today {v.overdue.length ? count(v.overdue.length, 'danger') : count(v.today.length, 'brand')}</NavItem>
           <NavItem value="upcoming" icon={<Upcoming />}>Upcoming</NavItem>
           <NavItem value="inbox" icon={<Inbox />}>Inbox {count(v.inbox.length, 'informative')}</NavItem>
           <NavItem value="done" icon={<Done />}>Done</NavItem>
@@ -149,7 +150,11 @@ export default function App() {
           {notice && (
             <MessageBar intent={notice.intent}>
               <MessageBarBody>{notice.text}</MessageBarBody>
-              <MessageBarActions containerAction={<Button appearance="transparent" aria-label="Dismiss" icon={<Dismiss16Regular />} onClick={() => setNotice(null)} />} />
+              <MessageBarActions
+                containerAction={<Button appearance="transparent" aria-label="Dismiss" icon={<Dismiss16Regular />} onClick={() => setNotice(null)} />}
+              >
+                {notice.undo && <Button onClick={async () => { await call('task:restore', notice.undo); setNotice(null); }}>Undo</Button>}
+              </MessageBarActions>
             </MessageBar>
           )}
           {pages[page]}

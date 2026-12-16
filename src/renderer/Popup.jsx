@@ -20,7 +20,7 @@ const useStyles = makeStyles({
     borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
   },
   noDrag: { WebkitAppRegion: 'no-drag' },
-  bell: { color: tokens.colorBrandForeground1, marginTop: '4px' },
+  bell: { color: tokens.colorNeutralForeground2, alignSelf: 'center' },
   heading: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXS },
   sub: { color: tokens.colorNeutralForeground3 },
   late: { color: tokens.colorPaletteRedForeground1, fontWeight: tokens.fontWeightSemibold },
@@ -91,7 +91,7 @@ export default function Popup() {
             onClick={async () => { await call('task:snooze', shown.map((t) => t.id), 60); call('popup:close'); }}>
             Snooze all 1 hour
           </Button>
-          <Button appearance="primary" onClick={() => call('popup:openMain')}>Open Nudge</Button>
+          <Button appearance="primary" autoFocus onClick={() => call('popup:openMain')}>Open Nudge</Button>
         </div>
       </footer>
     </div>

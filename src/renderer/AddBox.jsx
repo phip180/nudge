@@ -46,7 +46,7 @@ export default function AddBox({ now, size = 'large', onOutlookResult, showOutlo
           onChange={(_, d) => setText(d.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
           contentBefore={<Add20Regular />}
-          placeholder="Add a task, e.g. “Call Musoke about the audit Friday 3pm”"
+          placeholder="Add a task, e.g. “Call Musoke Friday 3pm”"
           aria-label="New task"
         />
         <Button size={size} appearance="primary" onClick={add} disabled={!text.trim()}>Add</Button>

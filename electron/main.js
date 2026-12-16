@@ -258,6 +258,7 @@ const handlers = {
   },
   'task:reopen': (id) => { patch(id, { done: false, doneAt: null }); changed(); },
   'task:delete': (id) => { patch(id, { deleted: true }); changed(); },
+  'task:restore': (id) => { patch(id, { deleted: false }); changed(); },
   'task:snooze': (ids, minutes, until) => snooze(ids, minutes, until),
   'popup:close': () => { popupClosedByAction = true; popupWin?.close(); },
   // X button and Esc: everything shown comes back after a short snooze.

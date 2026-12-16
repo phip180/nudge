@@ -22,6 +22,8 @@ const useStyles = makeStyles({
   },
   body: { display: 'flex', flexDirection: 'column', minWidth: 0, cursor: 'pointer' },
   title: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  lateRow: { backgroundColor: tokens.colorPaletteRedBackground1, ':hover': { backgroundColor: tokens.colorPaletteRedBackground2 } },
+  lateTitle: { fontWeight: tokens.fontWeightSemibold },
   doneTitle: { textDecorationLine: 'line-through', color: tokens.colorNeutralForeground3 },
   meta: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, color: tokens.colorNeutralForeground3 },
   late: { color: tokens.colorPaletteRedForeground1, fontWeight: tokens.fontWeightSemibold },
@@ -50,12 +52,15 @@ export function SnoozeMenu({ ids, now, appearance = 'subtle', label }) {
   );
 }
 
-export default function TaskRow({ task, now, onEdit, compact }) {
+export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
   const s = useStyles();
   const late = isOverdue(task, now);
+  const del = async () => { await call('task:delete', task.id); onDeleted?.(task); };
+  // Under "Due today" a plain "Today" says nothing new.
+  const dueToday = !task.done && !late && task.due && !task.time && describeDue(task, now) === 'Today';
   const due = task.done ? `Done ${new Date(task.doneAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : describeDue(task, now);
   return (
-    <div className={s.row}>
+    <div className={mergeClasses(s.row, late && s.lateRow)}>
       {compact ? <span /> : <Checkbox
         shape="circular"
         size="large"
@@ -65,9 +70,9 @@ export default function TaskRow({ task, now, onEdit, compact }) {
       />}
       <div className={s.body} onClick={() => onEdit?.(task)} role={onEdit ? 'button' : undefined}
         tabIndex={onEdit ? 0 : undefined} onKeyDown={(e) => { if (onEdit && e.key === 'Enter') onEdit(task); }}>
-        <Text className={mergeClasses(s.title, task.done && s.doneTitle)}>{task.title}</Text>
+        <Text className={mergeClasses(s.title, late && s.lateTitle, task.done && s.doneTitle)}>{task.title}</Text>
         <Caption1 className={s.meta}>
-          <span className={late ? s.late : undefined}>{due}</span>
+          {!dueToday && <span className={late ? s.late : undefined}>{due}</span>}
           {task.repeat && <span className={s.icon}><ArrowRepeatAll16Regular aria-label="Repeats" />{task.repeat}</span>}
           {task.mail && <span className={s.icon}><Mail16Regular aria-label="From email" />{task.mail.from || 'Email'}</span>}
           {task.note && !compact && <span className={s.icon}><Note16Regular aria-label="Has a note" /></span>}
@@ -80,7 +85,7 @@ export default function TaskRow({ task, now, onEdit, compact }) {
               <Button appearance="subtle" icon={<Mail16Regular />} onClick={() => call('outlook:open', task.mail)} />
             </Tooltip>
           )}
-          <SnoozeMenu ids={[task.id]} now={now} />
+          <SnoozeMenu ids={[task.id]} now={now} label={compact ? 'Snooze' : undefined} appearance={compact ? 'secondary' : 'subtle'} />
           {compact && (
             <Button appearance="secondary" icon={<Checkmark20Regular />} onClick={() => call('task:complete', task.id)}>Done</Button>
           )}
@@ -91,14 +96,14 @@ export default function TaskRow({ task, now, onEdit, compact }) {
           )}
           {!compact && (
             <Tooltip content="Delete" relationship="label">
-              <Button appearance="subtle" icon={<Delete20Regular />} onClick={() => call('task:delete', task.id)} />
+              <Button appearance="subtle" icon={<Delete20Regular />} onClick={del} />
             </Tooltip>
           )}
         </div>
       )}
       {task.done && !compact && (
         <Tooltip content="Delete" relationship="label">
-          <Button appearance="subtle" icon={<Delete20Regular />} onClick={() => call('task:delete', task.id)} />
+          <Button appearance="subtle" icon={<Delete20Regular />} onClick={del} />
         </Tooltip>
       )}
     </div>

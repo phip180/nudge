@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const CHANNELS = new Set([
-  'data:get', 'task:add', 'task:update', 'task:complete', 'task:reopen', 'task:delete', 'task:snooze',
+  'data:get', 'task:add', 'task:update', 'task:complete', 'task:reopen', 'task:delete', 'task:restore', 'task:snooze',
   'popup:close', 'popup:dismiss', 'popup:openMain', 'quick:close', 'settings:set', 'outlook:test', 'outlook:whoami',
   'outlook:addSelected', 'outlook:open', 'update:setToken', 'update:check', 'update:install',
 ]);

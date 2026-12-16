@@ -40,6 +40,7 @@ export function installDemoBridge() {
     },
     'task:reopen': (id) => patch(id, { done: false, doneAt: null }),
     'task:delete': (id) => patch(id, { deleted: true }),
+    'task:restore': (id) => patch(id, { deleted: false }),
     'task:snooze': (ids, minutes, until) => {
       const when = (until ? new Date(until) : new Date(Date.now() + minutes * 60e3)).toISOString();
       ids.forEach((id) => patch(id, { snoozedUntil: when }));
