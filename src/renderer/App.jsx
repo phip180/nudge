@@ -192,6 +192,7 @@ export default function App() {
 
   const upcomingByDay = Object.entries(v.upcoming.reduce((acc, t) => ((acc[t.due] ??= []).push(t), acc), {}));
 
+  const composer = <AddBox now={now} showOutlook={data.platform === 'win32' || data.platform === 'demo'} onOutlookResult={onOutlook} />;
   const pages = {
     today: (
       <>
@@ -213,7 +214,7 @@ export default function App() {
             </Field>
           )}
         </header>
-        <div className={s.composer} data-tour="add"><AddBox now={now} onOutlookResult={onOutlook} /></div>
+        <div className={s.composer} data-tour="add">{composer}</div>
         {next && <UpNext key={next.id} task={next} now={now} onEdit={setEditing} />}
         <Section onDeleted={onDeleted} title="Overdue" late tasks={notNext(v.overdue)} now={now} onEdit={setEditing} />
         <Section onDeleted={onDeleted} title={next && !v.overdue.length ? 'Later today' : 'Due today'} tasks={notNext(v.today)} now={now} onEdit={setEditing} />
@@ -227,7 +228,7 @@ export default function App() {
     upcoming: (
       <>
         <header className={s.head}><Title1 as="h1" className={s.title}>Upcoming</Title1><Text className={s.summary}>Everything with a date after today.</Text></header>
-        <div className={s.composer}><AddBox now={now} onOutlookResult={onOutlook} /></div>
+        <div className={s.composer}>{composer}</div>
         <WeekStrip now={now} upcoming={v.upcoming} />
         {upcomingByDay.map(([day, list]) => <Section id={`day-${day}`} onDeleted={onDeleted} key={day} title={dayHeading(day)} tasks={list} now={now} onEdit={setEditing} />)}
         {!upcomingByDay.length && <Empty title="Nothing scheduled after today.">Type a day into a task, like “PAYE return 15 January”.</Empty>}
@@ -236,7 +237,7 @@ export default function App() {
     inbox: (
       <>
         <header className={s.head}><Title1 as="h1" className={s.title}>Inbox</Title1><Text className={s.summary}>Tasks without a date. Give each one a day so Nudge can remind you.</Text></header>
-        <div className={s.composer}><AddBox now={now} onOutlookResult={onOutlook} /></div>
+        <div className={s.composer}>{composer}</div>
         <Section onDeleted={onDeleted} title="No date yet" tasks={v.inbox} now={now} onEdit={setEditing} />
         {!v.inbox.length && <Empty title="Inbox is clear.">Every task has a date.</Empty>}
       </>

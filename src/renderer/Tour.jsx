@@ -14,7 +14,7 @@ const STEPS = [
   { at: 'upnext', title: 'Your next move', text: 'The most pressing task sits here. Tick Done, Snooze it for later, or star it so it always comes first.' },
   { at: 'search', title: 'Find anything', text: 'Press Ctrl+K anywhere in Nudge to search your tasks or jump to a page. Ctrl+N starts a new task.' },
   { at: 'inbox', title: 'Tasks without a date', text: 'Anything without a day waits in Inbox. Give it a date so Nudge can remind you.' },
-  { at: 'settings', title: 'Make it yours', text: 'Email reminders, pop-up timing and the URA monthly tax deadlines are set here.' },
+  { at: 'settings', title: 'Make it yours', text: 'Set reminder timing and add the monthly URA tasks here.' },
   { at: 'today', title: 'Nudge keeps watch', text: 'When you unlock the computer, Nudge shows what is due today. Closing it brings it back in {close} minutes until each task is done or snoozed. Ctrl+Alt+N adds a task from any app.' },
 ];
 

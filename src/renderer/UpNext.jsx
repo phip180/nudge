@@ -32,9 +32,10 @@ export default function UpNext({ task, now, onEdit }) {
   const late = isOverdue(task, now);
   const doneSteps = task.steps?.filter((x) => x.done).length ?? 0;
   const finish = () => {
+    if (leaving) return;
     setLeaving(task.id);
     const quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => call('task:complete', task.id), quick ? 0 : 260);
+    setTimeout(() => call('task:complete', task.id, task.due).finally(() => setLeaving(false)), quick ? 0 : 260);
   };
   return (
     <section className={s.wrap} aria-label="Up next">

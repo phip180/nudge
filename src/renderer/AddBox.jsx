@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Input, Button, Badge, Tooltip, makeStyles, tokens } from '@fluentui/react-components';
 import { Add20Regular, MailArrowDown20Regular, CalendarLtr16Regular, ArrowRepeatAll16Regular } from '@fluentui/react-icons';
 import { parseQuickAdd } from '../core/quickadd.js';
@@ -30,10 +30,13 @@ export function ParsePreview({ text, now }) {
 export default function AddBox({ now, size = 'large', onOutlookResult, showOutlook = true, autoFocus }) {
   const s = useStyles();
   const [text, setText] = useState('');
+  const saving = useRef(false);
   const add = async () => {
-    if (!text.trim()) return;
-    await call('task:add', text);
-    setText('');
+    if (saving.current || !text.trim()) return;
+    saving.current = true;
+    try { await call('task:add', text); }
+    finally { saving.current = false; }
+    setText(current => current === text ? '' : current);
   };
   return (
     <div className={s.wrap}>
@@ -44,7 +47,7 @@ export default function AddBox({ now, size = 'large', onOutlookResult, showOutlo
           autoFocus={autoFocus}
           value={text}
           onChange={(_, d) => setText(d.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) add(); }}
           contentBefore={<Add20Regular />}
           placeholder="New task, e.g. Call Musoke Friday 3pm"
           aria-label="New task"

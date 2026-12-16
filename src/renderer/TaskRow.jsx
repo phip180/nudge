@@ -7,7 +7,7 @@ import {
   ArrowRepeatAll16Regular, Checkmark20Regular, Mail16Regular, Snooze20Regular, Edit20Regular, Delete20Regular,
   Note16Regular, Clock16Regular, Star20Filled, Star20Regular, Star16Filled, TaskListSquareLtr16Regular,
 } from '@fluentui/react-icons';
-import { describeDue, isOverdue } from '../core/tasks.js';
+import { isDueToday, describeDue, isOverdue } from '../core/tasks.js';
 import { call } from './useNudge.js';
 import { snoozeChoices } from './snooze.js';
 
@@ -97,12 +97,13 @@ export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
   const [leaving, setLeaving] = useState(false);
   const late = isOverdue(task, now);
   const finish = () => {
+    if (leaving) return;
     setLeaving(true);
-    setTimeout(() => call('task:complete', task.id), reduceMotion() ? 0 : LEAVE_MS);
+    setTimeout(() => call('task:complete', task.id, task.due).finally(() => setLeaving(false)), reduceMotion() ? 0 : LEAVE_MS);
   };
   const del = async () => { await call('task:delete', task.id); onDeleted?.(task); };
   // Under "Due today" a plain "Today" says nothing new.
-  const dueToday = !task.done && !late && task.due && !task.time && describeDue(task, now) === 'Today';
+  const dueToday = isDueToday(task, now);
   const due = task.done
     ? `Done ${new Date(task.doneAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
     : describeDue(task, now);
@@ -123,7 +124,7 @@ export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
         tabIndex={onEdit ? 0 : undefined} onKeyDown={(e) => { if (onEdit && e.key === 'Enter') onEdit(task); }}>
         <Text className={mergeClasses(s.title, late && s.lateTitle, task.done && s.doneTitle)}>{task.title}</Text>
         <Caption1 className={s.meta}>
-          {!dueToday && (
+          {(!dueToday || task.time) && (
             <span className={mergeClasses(s.icon, late && s.late)}>
               {task.time && !task.done && <Clock16Regular aria-hidden />}{due}
             </span>
@@ -150,7 +151,9 @@ export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
             </Tooltip>
           )}
           {!compact && <StarButton task={task} className={quiet} />}
-          <SnoozeMenu ids={[task.id]} now={now} label={compact ? 'Snooze' : undefined} appearance={compact ? 'secondary' : 'subtle'} />
+          {(late || dueToday) && (
+            <SnoozeMenu ids={[task.id]} now={now} label={compact ? 'Snooze' : undefined} appearance={compact ? 'secondary' : 'subtle'} />
+          )}
           {compact && (
             <Button appearance="secondary" icon={<Checkmark20Regular />} onClick={finish}>Done</Button>
           )}

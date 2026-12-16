@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, nativeTheme, safeStorage, screen } from 'electron';
+import { app, dialog, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, nativeTheme, safeStorage, screen } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import updaterPkg from 'electron-updater';
 import { openStore } from './store.js';
 import { runHelper, explainError } from './windows-helpers.js';
 import {
-  makeTask, complete, popupSelection, shouldNag, summaryDue, newlyOverdue, overdueMailKey, ymd, views,
+  makeTask, editTask, complete, isOpen, popupSelection, shouldNag, summaryDue, newlyOverdue, overdueMailKey, ymd, views,
 } from '../src/core/tasks.js';
 import { parseQuickAdd } from '../src/core/quickadd.js';
 import { summaryMail, overdueMail, testMail } from '../src/core/mail.js';
@@ -24,8 +24,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.setAppUserModelId('com.phip180.nudge');
 
 let store, tray, mainWin = null, popupWin = null, quickWin = null;
-let popupShownIds = [], popupClosedByAction = false, pendingPopup = false;
-let lastTick = new Date();
+let popupClosedByAction = false, pendingPopup = false, checkingPresentation = false;
+let lastTick = null;
 let quitting = false;
 
 // ---------- windows ----------
@@ -60,15 +60,25 @@ function showMain() {
   }
 }
 
+async function showManualPopup() {
+  if (!await showPopup('manual')) showMain();
+}
+
 async function showPopup(reason) {
-  const sel = popupSelection(store.tasks, new Date());
-  if (!sel.overdue.length && !sel.today.length) return false;
+  if (!popupTasks(store.tasks).length) { pendingPopup = false; return false; }
   if (process.platform === 'win32' && reason !== 'manual') {
-    const p = await runHelper('presenting', {}, 15_000);
-    if (p.ok && p.busy) { pendingPopup = true; return false; } // try again next tick
+    if (checkingPresentation) return false;
+    checkingPresentation = true;
+    try {
+      const p = await runHelper('presenting', {}, 15_000);
+      if (p.ok && p.busy) { pendingPopup = true; return false; }
+    } finally {
+      checkingPresentation = false;
+    }
   }
   pendingPopup = false;
-  popupShownIds = [...sel.overdue, ...sel.today].map((t) => t.id);
+  if (quitting || !popupTasks(store.tasks).length) return false;
+  if (reason === 'unlock') store.state.lastUnlockPopup = new Date().toISOString();
   store.state.lastShown = new Date().toISOString();
   store.saveState();
   if (popupWin) {
@@ -90,7 +100,7 @@ async function showPopup(reason) {
   popupWin.once('ready-to-show', () => { popupWin.show(); popupWin.focus(); popupWin.flashFrame(true); });
   popupWin.on('close', () => {
     // Closed without choosing (X, Alt+F4): everything shown comes back after a short snooze.
-    if (!popupClosedByAction && !quitting) snooze(popupShownIds, store.settings.closeSnoozeMinutes);
+    if (!popupClosedByAction && !quitting) snoozePopup();
   });
   popupWin.on('closed', () => { popupWin = null; });
   return true;
@@ -113,13 +123,27 @@ function showQuickAdd() {
 
 // ---------- task changes ----------
 
+function popupTasks(tasks) {
+  const { overdue, today } = popupSelection(tasks, new Date());
+  return [...overdue, ...today];
+}
+
+function snoozePopup() {
+  popupClosedByAction = true;
+  snooze(popupTasks(store.tasks).map(t => t.id), store.settings.closeSnoozeMinutes);
+}
+
 function changed() {
-  store.saveTasks();
+  try {
+    store.saveTasks();
+  } catch (err) {
+    dialog.showErrorBox('Nudge could not save this change', err.message);
+    throw err;
+  }
   for (const w of [mainWin, popupWin, quickWin]) w?.webContents.send('changed');
   refreshTray();
-  if (popupWin) {
-    const sel = popupSelection(store.tasks, new Date());
-    if (!sel.overdue.length && !sel.today.length) { popupClosedByAction = true; popupWin.close(); }
+  if (popupWin && !popupClosedByAction && !popupTasks(store.tasks).length) {
+    popupClosedByAction = true; popupWin.close();
   }
 }
 
@@ -132,13 +156,22 @@ function patch(id, fields) {
 
 function snooze(ids, minutes, until) {
   const when = until ? new Date(until) : new Date(Date.now() + minutes * 60e3);
-  for (const id of ids) patch(id, { snoozedUntil: when.toISOString() });
+  if (!(when > new Date())) return;
+  const snoozedUntil = when.toISOString();
+  for (const id of ids) {
+    const task = find(id);
+    if (task && isOpen(task)) patch(id, { snoozedUntil });
+  }
   changed();
 }
 
 function addTask(input) {
   const fields = typeof input === 'string' ? parseQuickAdd(input, new Date()) : input;
   if (!fields.title?.trim()) return null;
+  if (fields.template) {
+    const existing = store.tasks.find(t => isOpen(t) && t.template === fields.template);
+    if (existing) return existing;
+  }
   const t = makeTask(fields);
   store.tasks.push(t);
   changed();
@@ -148,47 +181,66 @@ function addTask(input) {
 // ---------- reminders ----------
 
 async function sendMail(mail) {
-  if (!store.settings.emailEnabled) return { ok: false, error: 'Email is turned off.' };
+  if (demoDir || !store.settings.emailEnabled) return { ok: false, error: 'Email is turned off.' };
   const r = await runHelper('send', { to: store.settings.emailTo, ...mail });
   store.state.lastMail = { at: new Date().toISOString(), ok: r.ok, error: r.ok ? null : explainError(r.error) };
   store.saveState();
+  mainWin?.webContents.send('changed');
   return r;
 }
 
-let ticking = false;
+// A slow Outlook call must never hold up the reminder clock.
+let mailing = false;
+async function checkMail() {
+  if (mailing || demoDir || process.platform !== 'win32' || !store.settings.emailEnabled) return;
+  const last = store.state.lastMail;
+  const elapsed = Date.now() - Date.parse(last?.at);
+  if (!last?.ok && elapsed >= 0 && elapsed < 5 * 60e3) return;
+  mailing = true;
+  try {
+    const now = new Date();
+    if (summaryDue(store.tasks, now, store.state.lastSummaryDay, store.settings)) {
+      const r = await sendMail(summaryMail(store.tasks, now));
+      if (!r.ok) return;
+      store.state.lastSummaryDay = ymd(now);
+      store.saveState();
+    }
+    const at = new Date();
+    const newly = newlyOverdue(store.tasks, at);
+    if (!newly.length || !store.settings.emailEnabled) return;
+    const r = await sendMail(overdueMail(newly, store.tasks, at));
+    if (r.ok) {
+      for (const t of newly) {
+        const current = find(t.id);
+        if (current && overdueMailKey(current) === overdueMailKey(t)) patch(t.id, { overdueMailedFor: overdueMailKey(t) });
+      }
+      changed();
+    }
+  } catch (err) {
+    console.error('Nudge mail failed', err);
+  } finally {
+    mailing = false;
+  }
+}
+
 async function tick() {
-  if (ticking) return;
-  ticking = true;
   try {
     const now = new Date();
     const lastShown = store.state.lastShown ? new Date(store.state.lastShown) : null;
+    // On restart, catch snoozes and timed reminders that expired while Nudge was closed.
+    lastTick ??= lastShown && lastShown <= now ? lastShown : now;
     if (pendingPopup || shouldNag(store.tasks, now, { lastTick, lastShown }, store.settings)) await showPopup('nag');
     lastTick = now;
-
-    if (store.settings.emailEnabled && process.platform === 'win32') {
-      if (summaryDue(store.tasks, now, store.state.lastSummaryDay, store.settings)) {
-        const r = await sendMail(summaryMail(store.tasks, now));
-        if (r.ok) { store.state.lastSummaryDay = ymd(now); store.saveState(); }
-      }
-      const newly = newlyOverdue(store.tasks, now);
-      if (newly.length) {
-        const r = await sendMail(overdueMail(newly, store.tasks, now));
-        if (r.ok) { for (const t of newly) patch(t.id, { overdueMailedFor: overdueMailKey(t) }); changed(); }
-      }
-    }
     refreshTray();
   } catch (err) {
     console.error('Nudge tick failed', err);
-  } finally {
-    ticking = false;
   }
 }
 
 function onUnlock() {
   const gap = store.settings.unlockGapMinutes * 60e3;
-  const last = store.state.lastUnlockPopup ? new Date(store.state.lastUnlockPopup) : 0;
-  if (Date.now() - last < gap) return;
-  store.state.lastUnlockPopup = new Date().toISOString();
+  const elapsed = Date.now() - Date.parse(store.state.lastUnlockPopup);
+  if (elapsed >= 0 && elapsed < gap) return;
   showPopup('unlock');
 }
 
@@ -222,7 +274,7 @@ function makeTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Nudge', click: showMain },
     { label: 'Quick add…', click: showQuickAdd },
-    { label: "Show today's nudge", click: () => showPopup('manual') },
+    { label: "Show today's nudge", click: () => showManualPopup() },
     { type: 'separator' },
     { label: 'Quit Nudge', click: () => { quitting = true; app.quit(); } },
   ]));
@@ -240,7 +292,7 @@ function applySystemSettings() {
   try { globalShortcut.register(store.settings.quickAddShortcut, showQuickAdd); } catch (err) {
     console.error('Shortcut not registered', err);
   }
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || demoDir) return;
   if (process.platform === 'linux') linuxAutostart(store.settings.openAtLogin);
   else app.setLoginItemSettings({ openAtLogin: store.settings.openAtLogin, args: ['--login'] });
 }
@@ -272,6 +324,7 @@ autoUpdater.on('update-downloaded', (i) => setUpdateStatus({ state: 'ready', ver
 autoUpdater.on('error', (e) => setUpdateStatus({ state: 'error', error: e.message }));
 
 async function checkForUpdates() {
+  if (process.platform !== 'win32' || demoDir) return setUpdateStatus({ state: 'error', error: 'Updates require the installed Windows app.' });
   if (!app.isPackaged) return setUpdateStatus({ state: 'error', error: 'Updates only work in the installed app.' });
   const token = updateToken();
   if (!token) return setUpdateStatus({ state: 'error', error: 'Paste the GitHub access token first.' });
@@ -286,10 +339,15 @@ const handlers = {
   'data:get': () => ({
     tasks: store.tasks.filter((t) => !t.deleted), settings: store.settings, version: app.getVersion(),
     lastMail: store.state.lastMail ?? null, hasUpdateToken: !!store.state.updateToken, updateStatus,
-    popupIds: popupShownIds, platform: process.platform,
+    platform: process.platform,
   }),
   'task:add': (input) => addTask(input),
-  'task:update': (id, fields) => { patch(id, { ...fields, snoozedUntil: null, overdueMailedFor: null }); changed(); },
+  'task:update': (id, fields, expectedDue) => {
+    const t = find(id);
+    if (!t || !isOpen(t) || t.due !== expectedDue) return false;
+    patch(id, editTask(t, fields)); changed();
+    return true;
+  },
   // Star and checklist ticks: no reschedule, so a snooze stays in place.
   'task:mark': (id, { important, steps }) => {
     const f = {};
@@ -297,9 +355,10 @@ const handlers = {
     if (Array.isArray(steps)) f.steps = steps.map((x) => ({ id: String(x.id), text: String(x.text).slice(0, 500), done: !!x.done }));
     patch(id, f); changed();
   },
-  'task:complete': (id) => {
+  'task:complete': (id, expectedDue) => {
     const t = find(id); if (!t) return;
-    const { task, doneCopy } = complete(t);
+    const { task, doneCopy } = complete(t, new Date(), expectedDue);
+    if (task === t) return;
     patch(id, task);
     if (doneCopy) store.tasks.push(doneCopy);
     changed();
@@ -310,8 +369,8 @@ const handlers = {
   'task:snooze': (ids, minutes, until) => snooze(ids, minutes, until),
   'popup:close': () => { popupClosedByAction = true; popupWin?.close(); },
   // X button and Esc: everything shown comes back after a short snooze.
-  'popup:dismiss': () => { popupClosedByAction = true; snooze(popupShownIds, store.settings.closeSnoozeMinutes); popupWin?.close(); },
-  'popup:openMain': () => { popupClosedByAction = true; snooze(popupShownIds, store.settings.closeSnoozeMinutes); popupWin?.close(); showMain(); },
+  'popup:dismiss': () => { if (popupWin) { snoozePopup(); popupWin?.close(); } },
+  'popup:openMain': () => { if (popupWin) { snoozePopup(); popupWin?.close(); } showMain(); },
   'quick:close': () => quickWin?.close(),
   'settings:set': (fields) => { Object.assign(store.settings, fields); store.saveSettings(); applySystemSettings(); for (const w of [mainWin]) w?.webContents.send('changed'); },
   'outlook:test': async () => { const r = await sendMail(testMail()); return { ...r, error: r.ok ? null : explainError(r.error) }; },
@@ -326,6 +385,7 @@ const handlers = {
   'update:setToken': (token) => {
     store.state.updateToken = token ? safeStorage.encryptString(token).toString('base64') : null;
     store.saveState();
+    mainWin?.webContents.send('changed');
   },
   'update:check': () => checkForUpdates(),
   'update:install': () => { quitting = true; autoUpdater.quitAndInstall(); },
@@ -337,24 +397,41 @@ for (const [channel, fn] of Object.entries(handlers)) ipcMain.handle(channel, (_
 // Jump-list entries start a second copy with a flag; the running copy acts on it.
 app.on('second-instance', (_e, argv) => {
   if (argv.includes('--quick')) showQuickAdd();
-  else if (argv.includes('--popup')) showPopup('manual');
+  else if (argv.includes('--popup')) showManualPopup();
   else showMain();
 });
 app.on('window-all-closed', () => { /* stay in the tray */ });
 app.on('before-quit', () => { quitting = true; });
 
 app.whenReady().then(() => {
-  store = openStore(demoDir || app.getPath('userData'));
+  try {
+    store = openStore(demoDir || app.getPath('userData'));
+  } catch (err) {
+    dialog.showErrorBox('Nudge could not open your task list', err.message);
+    app.quit();
+    return;
+  }
+  if (store.restoredFrom || store.settingsDamaged) {
+    const message = [
+      store.restoredFrom && 'Tasks restored from ' + store.restoredFrom + '. Check for missing changes.',
+      store.settingsDamaged && 'Settings could not be read. Check your email settings before turning reminders back on.',
+    ].filter(Boolean).join('\n');
+    dialog.showMessageBoxSync({ type: 'warning', title: 'Nudge recovery', message });
+  }
   makeTray();
-  setJumpList();
+  if (!demoDir) setJumpList();
   applySystemSettings();
   powerMonitor.on('unlock-screen', onUnlock);
   setInterval(tick, TICK_MS);
+  setInterval(checkMail, TICK_MS);
+  checkMail();
 
   const atLogin = process.argv.includes('--login');
-  if (atLogin) setTimeout(() => showPopup('login'), 10_000); // let the desktop settle first
-  else showMain();
-  if (process.argv.includes('--popup')) showPopup('manual');
-  if (process.argv.includes('--quick')) showQuickAdd();
-  tick();
+  if (process.argv.includes('--popup')) showManualPopup();
+  else if (atLogin) setTimeout(() => showPopup('login'), 10_000);
+  else {
+    if (process.argv.includes('--quick')) showQuickAdd();
+    else showMain();
+    tick();
+  }
 });

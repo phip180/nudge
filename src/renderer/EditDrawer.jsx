@@ -37,11 +37,14 @@ export default function EditDrawer({ task, onClose }) {
   const save = async () => {
     if (!f.title.trim()) return;
     const repeat = f.due ? f.repeat || null : null;
-    await call('task:update', task.id, {
+    const saved = await call('task:update', task.id, {
       title: f.title.trim(), note: f.note, due: f.due, time: f.due ? f.time : null, repeat,
-      anchorDay: repeat ? parseYmd(f.due).getDate() : null,
       important: f.important, steps: newStep.trim() ? [...f.steps, { id: newId(), text: newStep.trim(), done: false }] : f.steps,
-    });
+    }, task.due);
+    if (!saved) {
+      window.alert('This task changed in another window. Your edits were not saved. Copy any notes before reopening it.');
+      return;
+    }
     onClose();
   };
   return (

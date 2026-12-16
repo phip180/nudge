@@ -8,7 +8,15 @@ A Windows to-do list that keeps nudging until tasks are done.
 - Emails through **classic Outlook** on the same computer: a morning summary and one email when a task becomes overdue.
 - **Ctrl + Alt + N** from anywhere opens quick add. Type plain words: `Call Musoke about the audit Friday 3pm`, `VAT return on the 15th every month`, `Board pack 5/1` (day first).
 - **From Outlook**: select an email in Outlook, click the button in Nudge, and it becomes a task linked to that email.
-- All data stays on this computer, in `%APPDATA%\Nudge` (`tasks.json`, a daily backup in `backups\`, last 14 kept). No cloud account.
+- All data stays on this computer, in `%APPDATA%\Nudge` (`tasks.json`, latest save for each of the last 14 active days in `backups\`). No cloud account.
+
+## Reminder rules in 1.2.2
+
+- Quick add understands `Call every Friday 3pm`. Use `06:30` for early morning. Nudge reads an ambiguous `2:30` as 14:30.
+- Completing a late repeat skips times already past. An untimed occurrence due today stays on the list. Monthly repeats keep their original day through shorter months.
+- Changing a name, note or checklist keeps existing snoozes and email history. Changing the due date or time resets them. Snooze applies to today's and overdue tasks. Closing a pop-up leaves earlier individual snoozes alone.
+- If Outlook fails, automatic email waits five minutes before retrying. Pop-ups continue independently.
+- If the main task file is missing or damaged, Nudge tries the newest readable dated backup and reports recovery. If no saved copy can be read, it stops instead of replacing the list. Damaged settings disable email until reviewed.
 
 ## Install (no admin rights needed)
 

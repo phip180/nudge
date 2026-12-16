@@ -8,6 +8,6 @@ export function snoozeChoices(now) {
   if (now.getHours() < 16) list.push({ label: 'End of day', until: at(0, 17) });
   list.push({ label: 'Tomorrow morning', until: at(1, 8, 30) });
   const toMonday = ((8 - now.getDay()) % 7) || 7;
-  list.push({ label: 'Next week', until: at(toMonday, 8, 30) });
+  if (toMonday !== 1) list.push({ label: 'Next week', until: at(toMonday, 8, 30) });
   return list.map((c) => ({ ...c, hint: fmt(c.until) }));
 }

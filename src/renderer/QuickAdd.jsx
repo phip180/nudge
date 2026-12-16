@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Input, Caption1, makeStyles, tokens } from '@fluentui/react-components';
 import { Add24Regular } from '@fluentui/react-icons';
 import { call } from './useNudge.js';
@@ -18,15 +18,19 @@ const useStyles = makeStyles({
 export default function QuickAdd() {
   const s = useStyles();
   const [text, setText] = useState('');
-  const [now] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const f = (e) => { if (e.key === 'Escape') call('quick:close'); };
     window.addEventListener('keydown', f);
-    return () => window.removeEventListener('keydown', f);
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => { clearInterval(timer); window.removeEventListener('keydown', f); };
   }, []);
+  const saving = useRef(false);
   const add = async () => {
-    if (!text.trim()) return;
-    await call('task:add', text);
+    if (saving.current || !text.trim()) return;
+    saving.current = true;
+    try { await call('task:add', text); }
+    finally { saving.current = false; }
     call('quick:close');
   };
   return (
@@ -36,7 +40,7 @@ export default function QuickAdd() {
         contentBefore={<Add24Regular />}
         placeholder="What do you need to do, and when?"
         onChange={(_, d) => setText(d.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat && !e.nativeEvent.isComposing) add(); }}
       />
       <div className={s.row}>
         <ParsePreview text={text} now={now} />

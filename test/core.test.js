@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import {
-  nextDue, parseYmd, ymd, makeTask, complete, isOverdue, isDueToday, popupSelection,
+  nextDue, parseYmd, ymd, makeTask, editTask, complete, isOverdue, isDueToday, popupSelection,
   shouldNag, newlyOverdue, overdueMailKey, summaryDue, DEFAULT_SETTINGS, views, describeDue, uraMonthlyReturns,
 } from '../src/core/tasks.js';
 import { parseQuickAdd } from '../src/core/quickadd.js';
+import { snoozeChoices } from '../src/renderer/snooze.js';
 
 const at = (s) => new Date(s); // local time, e.g. '2026-12-16T10:00'
 const NOW = at('2026-12-16T10:00');
@@ -195,4 +196,103 @@ test('URA monthly returns land on the next 15th', () => {
   const r = uraMonthlyReturns(NOW);
   assert.equal(r.length, 3);
   assert.ok(r.every((x) => x.repeat === 'monthly' && x.anchorDay === 15));
+});
+
+test('quick add preserves explicit dates, 24-hour times and title words', () => {
+  assert.equal(parseQuickAdd('File 15th March 2027', NOW).due, '2027-03-15');
+  assert.equal(parseQuickAdd('File March 5th', NOW).title, 'File');
+  assert.equal(parseQuickAdd('Call Friday at 2:30', NOW).due, '2026-12-18');
+  assert.equal(parseQuickAdd('Call at midnight', NOW).time, '00:00');
+  assert.equal(parseQuickAdd('Check in', NOW).title, 'Check in');
+  assert.equal(parseQuickAdd('Log in tomorrow', NOW).title, 'Log in');
+  assert.equal(parseQuickAdd('Call at noon', NOW).title, 'Call');
+});
+
+test('property: explicit HH:MM survives quick add unchanged', () => {
+  fc.assert(fc.property(fc.integer({ min: 0, max: 23 }), fc.integer({ min: 0, max: 59 }), (h, m) => {
+    const time = [h, m].map((n) => String(n).padStart(2, '0')).join(':');
+    assert.equal(parseQuickAdd('Call tomorrow at ' + time, NOW).time, time);
+  }));
+});
+
+test('quick add schedules named weekdays, skips weekends and preserves monthly intent', () => {
+  assert.deepEqual(parseQuickAdd('Call every Friday 3pm', NOW),
+    { title: 'Call', due: '2026-12-18', time: '15:00', repeat: 'weekly' });
+  assert.equal(parseQuickAdd('Call every weekday', at('2026-12-19T12:00')).due, '2026-12-21');
+  const feb = at('2026-02-01T09:00');
+  const t = makeTask(parseQuickAdd('Close books on the 31st every month', feb));
+  assert.equal(t.due, '2026-02-28');
+  assert.equal(complete(t, feb).task.due, '2026-03-31');
+});
+
+test('upcoming days stay chronological with stars first within a day', () => {
+  const tasks = ['17', '20', '17'].map((day, i) => makeTask({ title: String(i), due: '2026-12-' + day, important: i > 0 }));
+  assert.deepEqual(views(tasks, NOW).upcoming.map(t => t.title), ['2', '0', '1']);
+});
+
+test('late timed repeats skip expired slots and stale completions cannot advance twice', () => {
+  const t = makeTask({ due: '2026-12-15', time: '09:00', repeat: 'daily' });
+  const { task } = complete(t, NOW);
+  assert.equal(task.due, '2026-12-17');
+  assert.equal(complete(task, NOW, t.due).doneCopy, null);
+  assert.equal(complete(task, NOW, t.due).task, task);
+  assert.equal(complete({ ...t, time: '11:00' }, NOW).task.due, '2026-12-16');
+  assert.equal(complete({ ...t, deleted: true }, NOW).doneCopy, null);
+});
+
+test('edits preserve reminder state and original anchor until rescheduled', () => {
+  const t = makeTask({ due: '2026-02-28', repeat: 'monthly', anchorDay: 31,
+    snoozedUntil: NOW.toISOString(), overdueMailedFor: '2026-02-28 ' });
+  const edited = { ...t, ...editTask(t, { title: 'Changed', id: 'ignored', done: true }) };
+  assert.deepEqual(edited, { ...t, title: 'Changed' });
+  const moved = editTask(t, { due: '2026-03-10' });
+  assert.equal(moved.anchorDay, 10);
+  assert.equal(moved.snoozedUntil, null);
+  assert.equal(moved.overdueMailedFor, null);
+  assert.equal(editTask(t, { due: null }).repeat, null);
+});
+
+test('clock rollback cannot silence overdue reminders', () => {
+  const state = { lastTick: NOW, lastShown: at('2026-12-17T09:00') };
+  assert.ok(shouldNag([makeTask({ due: '2026-12-01' })], NOW, state, DEFAULT_SETTINGS));
+});
+
+test('same weekday respects office time and explicit next-week requests', () => {
+  assert.equal(parseQuickAdd('Call every Wednesday 2:30', NOW).due, '2026-12-16');
+  assert.equal(parseQuickAdd('Call next Wednesday 2:30', NOW).due, '2026-12-23');
+  assert.equal(parseQuickAdd('Call every Wednesday 2:30', at('2026-12-16T15:00')).due, '2026-12-23');
+  assert.equal(parseQuickAdd('Pay on the 15th of January', NOW).title, 'Pay');
+  assert.equal(parseQuickAdd('Pay by the 15th', NOW).title, 'Pay');
+});
+
+test('property: late completion produces one future occurrence and keeps its history', () => {
+  fc.assert(fc.property(
+    fc.constantFrom('daily', 'weekdays', 'weekly', 'monthly', 'yearly'),
+    fc.integer({ min: 1, max: 800 }),
+    fc.integer({ min: 0, max: 23 }),
+    (repeat, days, hour) => {
+      const due = ymd(new Date(2026, 11, 16 - days));
+      const time = String(hour).padStart(2, '0') + ':15';
+      const original = makeTask({ due, time, repeat });
+      const { task, doneCopy } = complete(original, NOW);
+      assert.ok(task.due > '2026-12-16' || (task.due === '2026-12-16' && task.time > '10:00'));
+      assert.equal(task.time, time);
+      assert.equal(task.id, original.id);
+      assert.equal(doneCopy.due, due);
+      assert.equal(doneCopy.repeat, null);
+      assert.equal(doneCopy.doneAt, NOW.toISOString());
+      assert.equal(complete(task, NOW, due).doneCopy, null);
+    }
+  ));
+});
+
+test('snooze options are distinct and in the future for every weekday and hour', () => {
+  for (let day = 1; day <= 7; day++) {
+    for (let hour = 0; hour < 24; hour++) {
+      const now = new Date(2026, 11, day, hour);
+      const times = snoozeChoices(now).map(x => x.until.getTime());
+      assert.ok(times.every(t => t > now));
+      assert.equal(new Set(times).size, times.length);
+    }
+  }
 });

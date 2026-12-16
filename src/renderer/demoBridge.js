@@ -1,6 +1,6 @@
 // Browser-only stand-in for the Electron bridge, with made-up demo tasks, so the screens
 // can be opened and reviewed in a normal browser. Never used inside the app.
-import { makeTask, complete, ymd, DEFAULT_SETTINGS, popupSelection } from '../core/tasks.js';
+import { makeTask, editTask, isOpen, complete, ymd, DEFAULT_SETTINGS } from '../core/tasks.js';
 import { parseQuickAdd } from '../core/quickadd.js';
 
 export function installDemoBridge() {
@@ -30,13 +30,17 @@ export function installDemoBridge() {
     'data:get': () => ({
       tasks: tasks.filter((t) => !t.deleted), settings, version: '1.0.0', lastMail: null, hasUpdateToken: false,
       updateStatus: { state: 'idle' }, platform: 'demo',
-      popupIds: (() => { const s = popupSelection(tasks, new Date()); return [...s.overdue, ...s.today].map((t) => t.id); })(),
     }),
     'task:add': (input) => { const t = makeTask(typeof input === 'string' ? parseQuickAdd(input) : input); tasks.push(t); changed(); return t; },
-    'task:update': (id, f) => patch(id, { ...f, snoozedUntil: null }),
+    'task:update': (id, f, expectedDue) => {
+      const task = tasks.find(t => t.id === id);
+      if (!task || !isOpen(task) || task.due !== expectedDue) return false;
+      patch(id, editTask(task, f));
+      return true;
+    },
     'task:mark': (id, f) => patch(id, f),
-    'task:complete': (id) => {
-      const { task, doneCopy } = complete(tasks.find((t) => t.id === id));
+    'task:complete': (id, expectedDue) => {
+      const { task, doneCopy } = complete(tasks.find((t) => t.id === id), new Date(), expectedDue);
       tasks = tasks.map((t) => (t.id === id ? task : t)).concat(doneCopy ? [doneCopy] : []);
       changed();
     },

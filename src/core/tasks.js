@@ -93,19 +93,34 @@ export function makeTask(fields, now = new Date()) {
   return t;
 }
 
+// A title or checklist edit must not restart reminders or shift a month-end anchor.
+export function editTask(task, fields) {
+  const { title, note, due, time, repeat, important, steps } = { ...task, ...fields };
+  const edited = { title, note, due, time: due ? time : null, repeat: due ? repeat : null, important, steps };
+  if (due !== task.due || edited.time !== task.time) {
+    edited.snoozedUntil = null;
+    edited.overdueMailedFor = null;
+  }
+  if (due !== task.due || edited.repeat !== task.repeat) {
+    edited.anchorDay = edited.repeat ? parseYmd(due).getDate() : null;
+  }
+  return edited;
+}
+
 /**
  * Mark done. A repeating task moves to its next date on or after today (missed rounds are
  * skipped, he was already nagged about them) and a done copy is returned for the Done list.
  * Returns { task, doneCopy }.
  */
-export function complete(task, now = new Date()) {
+export function complete(task, now = new Date(), expectedDue = task.due) {
+  if (!isOpen(task) || task.due !== expectedDue) return { task, doneCopy: null };
   const stamp = now.toISOString();
   if (!task.repeat || !task.due) {
     return { task: { ...task, done: true, doneAt: stamp, snoozedUntil: null, updatedAt: stamp }, doneCopy: null };
   }
   const today = ymd(now);
   let due = nextDue(task.due, task.repeat, task.anchorDay);
-  while (due < today) due = nextDue(due, task.repeat, task.anchorDay);
+  while (due < today || (due === today && task.time && dueAt({ ...task, due }) < now)) due = nextDue(due, task.repeat, task.anchorDay);
   const doneCopy = { ...task, id: newId(), repeat: null, done: true, doneAt: stamp, snoozedUntil: null, createdAt: stamp, updatedAt: stamp };
   // Next round starts with a fresh checklist.
   const steps = (task.steps ?? []).map((x) => ({ ...x, done: false }));
@@ -155,7 +170,7 @@ export function views(tasks, now) {
     today: open.filter((t) => isDueToday(t, now)).sort(byDue),
     doneToday: tasks.filter((t) => t.done && !t.deleted && t.doneAt && ymd(new Date(t.doneAt)) === today)
       .sort((a, b) => b.doneAt.localeCompare(a.doneAt)),
-    upcoming: open.filter((t) => t.due && t.due > today).sort(byDue),
+    upcoming: open.filter((t) => t.due && t.due > today).sort((a, b) => a.due.localeCompare(b.due) || byDue(a, b)),
     inbox: open.filter((t) => !t.due).sort((a, b) => (!!b.important - !!a.important) || a.createdAt.localeCompare(b.createdAt)),
     done: tasks.filter((t) => t.done && !t.deleted).sort((a, b) => b.doneAt.localeCompare(a.doneAt)),
   };
@@ -175,7 +190,7 @@ export function shouldNag(tasks, now, state, settings) {
     if (t.snoozedUntil && crossed(new Date(t.snoozedUntil))) return true;
   }
   if (sel.overdue.length) {
-    if (!state.lastShown) return true;
+    if (!state.lastShown || state.lastShown > now) return true;
     return now - state.lastShown >= settings.nagMinutes * 60e3;
   }
   return false;
