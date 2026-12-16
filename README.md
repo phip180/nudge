@@ -43,6 +43,14 @@ gh release create v1.0.1 release/Nudge-Setup-1.0.1.exe release/Nudge-Setup-1.0.1
 
 Then on his PC: Settings → Check for updates → Restart and update.
 
+## On the developer's Linux laptop
+
+Nudge also runs as a normal app here (no Outlook, so no emails). Installed in `~/Apps/Nudge`, menu entry `~/.local/share/applications/nudge.desktop`, starts at login via `~/.config/autostart/nudge.desktop`, data in `~/.config/Nudge`. The in-app update button is Windows-only; to update here:
+
+```bash
+cd ~/nudge && git pull && npm run dist:linux && pkill -x nudge; rm -rf ~/Apps/Nudge && cp -r release/linux-unpacked ~/Apps/Nudge && setsid ~/Apps/Nudge/nudge >/dev/null 2>&1 &
+```
+
 ## Develop
 
 Requires Node 22+.

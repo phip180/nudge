@@ -1,4 +1,6 @@
 import { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, safeStorage, screen } from 'electron';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import updaterPkg from 'electron-updater';
@@ -210,7 +212,18 @@ function applySystemSettings() {
   try { globalShortcut.register(store.settings.quickAddShortcut, showQuickAdd); } catch (err) {
     console.error('Shortcut not registered', err);
   }
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: store.settings.openAtLogin, args: ['--login'] });
+  if (!app.isPackaged) return;
+  if (process.platform === 'linux') linuxAutostart(store.settings.openAtLogin);
+  else app.setLoginItemSettings({ openAtLogin: store.settings.openAtLogin, args: ['--login'] });
+}
+
+// Electron's login items do nothing on Linux: use the freedesktop autostart folder.
+function linuxAutostart(on) {
+  const file = path.join(os.homedir(), '.config', 'autostart', 'nudge.desktop');
+  const exe = process.env.APPIMAGE || process.execPath;
+  if (!on) { fs.rmSync(file, { force: true }); return; }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `[Desktop Entry]\nType=Application\nName=Nudge\nExec="${exe}" --login\nIcon=nudge\nX-GNOME-Autostart-enabled=true\n`);
 }
 
 // ---------- updates (private GitHub releases, token entered on his PC) ----------

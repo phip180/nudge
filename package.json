@@ -12,7 +12,8 @@
     "build": "vite build",
     "start": "electron .",
     "test": "node --test test/*.test.js",
-    "dist:win": "vite build && electron-builder --win --x64 --publish never"
+    "dist:win": "vite build && electron-builder --win --x64 --publish never",
+    "dist:linux": "vite build && electron-builder --linux dir --x64 --publish never"
   },
   "dependencies": {
     "chrono-node": "^2.10.3",
@@ -75,6 +76,14 @@
         "private": true,
         "releaseType": "release"
       }
-    ]
+    ],
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build/icon.png",
+      "category": "Office",
+      "executableName": "nudge"
+    }
   }
 }
