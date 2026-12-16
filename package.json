@@ -1,7 +1,7 @@
 {
   "name": "nudge",
   "productName": "Nudge",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A to-do list that keeps nudging until tasks are done.",
   "type": "module",
   "main": "electron/main.js",

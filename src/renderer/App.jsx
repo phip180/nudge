@@ -18,6 +18,7 @@ import EditDrawer from './EditDrawer.jsx';
 import Settings from './Settings.jsx';
 import UpNext from './UpNext.jsx';
 import CommandPalette from './CommandPalette.jsx';
+import Tour from './Tour.jsx';
 
 const Today = bundleIcon(CalendarToday20Filled, CalendarToday20Regular);
 const Upcoming = bundleIcon(CalendarLtr20Filled, CalendarLtr20Regular);
@@ -157,6 +158,10 @@ export default function App() {
     return () => window.removeEventListener('keydown', f);
   }, []);
 
+  // The tour points at Today's controls, so (re)starting it brings him there.
+  const tourDue = !!data && !data.settings.tourDone;
+  useEffect(() => { if (tourDue) setPage('today'); }, [tourDue]);
+
   const counts = data && views(data.tasks, now);
   const leftNow = counts ? counts.overdue.length + counts.today.length : null;
   // Celebrate the moment the day is cleared, not every time the page loads empty.
@@ -208,7 +213,7 @@ export default function App() {
             </Field>
           )}
         </header>
-        <div className={s.composer}><AddBox now={now} onOutlookResult={onOutlook} /></div>
+        <div className={s.composer} data-tour="add"><AddBox now={now} onOutlookResult={onOutlook} /></div>
         {next && <UpNext key={next.id} task={next} now={now} onEdit={setEditing} />}
         <Section onDeleted={onDeleted} title="Overdue" late tasks={notNext(v.overdue)} now={now} onEdit={setEditing} />
         <Section onDeleted={onDeleted} title={next && !v.overdue.length ? 'Later today' : 'Due today'} tasks={notNext(v.today)} now={now} onEdit={setEditing} />
@@ -258,18 +263,18 @@ export default function App() {
       <NavDrawer className={s.nav} open type="inline" selectedValue={page} onNavItemSelect={(_, d) => setPage(d.value)}>
         <NavDrawerHeader>
           <div className={s.brand}><Image src="./icon.png" width={24} height={24} alt="" /><Subtitle2>Nudge</Subtitle2></div>
-          <Button className={s.search} appearance="subtle" icon={<Search20Regular />} onClick={() => setPalette(true)}>
+          <Button data-tour="search" className={s.search} appearance="subtle" icon={<Search20Regular />} onClick={() => setPalette(true)}>
             Search<Caption1 className={s.searchKey}>Ctrl K</Caption1>
           </Button>
         </NavDrawerHeader>
         <NavDrawerBody>
-          <NavItem className={mergeClasses(s.navItem, page === 'today' && s.navSelected)} value="today" icon={<Today />}>Today {v.overdue.length ? count(v.overdue.length, 'danger') : count(v.today.length, 'brand')}</NavItem>
+          <NavItem className={mergeClasses(s.navItem, page === 'today' && s.navSelected)} data-tour="today" value="today" icon={<Today />}>Today {v.overdue.length ? count(v.overdue.length, 'danger') : count(v.today.length, 'brand')}</NavItem>
           <NavItem className={mergeClasses(s.navItem, page === 'upcoming' && s.navSelected)} value="upcoming" icon={<Upcoming />}>Upcoming</NavItem>
-          <NavItem className={mergeClasses(s.navItem, page === 'inbox' && s.navSelected)} value="inbox" icon={<Inbox />}>Inbox {count(v.inbox.length, 'informative')}</NavItem>
+          <NavItem className={mergeClasses(s.navItem, page === 'inbox' && s.navSelected)} data-tour="inbox" value="inbox" icon={<Inbox />}>Inbox {count(v.inbox.length, 'informative')}</NavItem>
           <NavItem className={mergeClasses(s.navItem, page === 'done' && s.navSelected)} value="done" icon={<Done />}>Done</NavItem>
         </NavDrawerBody>
         <NavDrawerFooter>
-          <NavItem className={mergeClasses(s.navItem, page === 'settings' && s.navSelected)} value="settings" icon={<Gear />}>Settings</NavItem>
+          <NavItem className={mergeClasses(s.navItem, page === 'settings' && s.navSelected)} data-tour="settings" value="settings" icon={<Gear />}>Settings</NavItem>
         </NavDrawerFooter>
       </NavDrawer>
       <main className={s.main}>
@@ -290,6 +295,7 @@ export default function App() {
       <EditDrawer task={editing} onClose={() => setEditing(null)} />
       <CommandPalette open={palette} onClose={() => setPalette(false)} tasks={data.tasks} now={now} onEdit={setEditing} onPage={setPage} />
       <Toaster toasterId={toasterId} position="bottom-end" />
+      <Tour run={tourDue && page === 'today'} closeMinutes={data.settings.closeSnoozeMinutes} />
     </div>
   );
 }

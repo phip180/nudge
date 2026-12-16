@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS = {
   closeSnoozeMinutes: 15,    // closing the pop-up with X snoozes this long
   quickAddShortcut: 'CommandOrControl+Alt+N',
   openAtLogin: true,
+  theme: 'system',           // 'system' | 'light' | 'dark'
+  tourDone: false,           // first-run tour shown and finished or skipped
 };
 
 const pad = (n) => String(n).padStart(2, '0');

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Field, Input, Switch, Button, Dropdown, Option, MessageBar, MessageBarBody, MessageBarTitle, Spinner, Text,
-  Subtitle2, makeStyles, tokens,
+  Subtitle2, RadioGroup, Radio, makeStyles, tokens,
 } from '@fluentui/react-components';
 import { call } from './useNudge.js';
 import { uraMonthlyReturns, isOpen } from '../core/tasks.js';
@@ -121,8 +121,16 @@ export default function Settings({ data }) {
 
       <section className={s.group} aria-labelledby="h-gen">
         <Subtitle2 id="h-gen">General</Subtitle2>
+        <Field label="Appearance">
+          <RadioGroup layout="horizontal" value={st.theme ?? 'system'} onChange={(_, d) => set({ theme: d.value })}>
+            <Radio value="system" label="Match Windows" />
+            <Radio value="light" label="Light" />
+            <Radio value="dark" label="Dark" />
+          </RadioGroup>
+        </Field>
         <Switch label="Start Nudge when I sign in to Windows" checked={st.openAtLogin} onChange={(_, d) => set({ openAtLogin: d.checked })} />
         <Text>Quick add from anywhere: <strong>Ctrl + Alt + N</strong></Text>
+        <div className={s.row}><Button onClick={() => set({ tourDone: false })}>Show the quick tour again</Button></div>
       </section>
 
       <section className={s.group} aria-labelledby="h-upd">

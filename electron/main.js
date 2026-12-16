@@ -233,6 +233,9 @@ function makeTray() {
 // ---------- settings that touch the system ----------
 
 function applySystemSettings() {
+  // 'system' follows Windows; 'light'/'dark' force every Nudge window (CSS prefers-color-scheme follows this).
+  nativeTheme.themeSource = ['light', 'dark'].includes(store.settings.theme) ? store.settings.theme : 'system';
+  if (!GLASS) for (const w of [mainWin, popupWin, quickWin]) w?.setBackgroundColor(baseColor());
   globalShortcut.unregisterAll();
   try { globalShortcut.register(store.settings.quickAddShortcut, showQuickAdd); } catch (err) {
     console.error('Shortcut not registered', err);

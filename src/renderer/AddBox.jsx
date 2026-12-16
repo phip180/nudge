@@ -52,7 +52,7 @@ export default function AddBox({ now, size = 'large', onOutlookResult, showOutlo
         <Button size={size} appearance="primary" onClick={add} disabled={!text.trim()}>Add</Button>
         {showOutlook && (
           <Tooltip content="Make a task from the email selected in Outlook" relationship="description">
-            <Button size={size} icon={<MailArrowDown20Regular />}
+            <Button data-tour="outlook" size={size} icon={<MailArrowDown20Regular />}
               onClick={async () => onOutlookResult?.(await call('outlook:addSelected'))}>
               From Outlook
             </Button>

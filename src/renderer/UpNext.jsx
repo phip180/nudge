@@ -39,7 +39,7 @@ export default function UpNext({ task, now, onEdit }) {
   return (
     <section className={s.wrap} aria-label="Up next">
       <Subtitle2>Up next</Subtitle2>
-      <div className={mergeClasses(s.card, leaving === task.id && s.leaving)}>
+      <div data-tour="upnext" className={mergeClasses(s.card, leaving === task.id && s.leaving)}>
         <div className={s.text}>
           <Title3 as="h2" className={s.title}>{task.title}</Title3>
           <Caption1 className={s.meta}>
