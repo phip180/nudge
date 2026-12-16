@@ -45,7 +45,7 @@ export default function CommandPalette({ open, onClose, tasks, now, onEdit, onPa
   const pages = PAGES.filter((p) => !needle || p.label.toLowerCase().includes(needle));
 
   const close = () => { setQ(''); onClose(); };
-  const run = (fn) => () => { fn(); close(); };
+  const run = (fn) => async () => { if (await fn() !== null) close(); };
   const items = [
     ...found.map((t) => ({
       key: t.id, icon: t.important ? <Star20Filled className={s.star} /> : <Circle20Regular />, label: t.title,

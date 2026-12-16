@@ -41,6 +41,7 @@ export default function EditDrawer({ task, onClose }) {
       title: f.title.trim(), note: f.note, due: f.due, time: f.due ? f.time : null, repeat,
       important: f.important, steps: newStep.trim() ? [...f.steps, { id: newId(), text: newStep.trim(), done: false }] : f.steps,
     }, task.due);
+    if (saved === null) return;
     if (!saved) {
       window.alert('This task changed in another window. Your edits were not saved. Copy any notes before reopening it.');
       return;

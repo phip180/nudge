@@ -1,6 +1,7 @@
 // Browser-only stand-in for the Electron bridge, with made-up demo tasks, so the screens
 // can be opened and reviewed in a normal browser. Never used inside the app.
 import { makeTask, editTask, isOpen, complete, ymd, DEFAULT_SETTINGS } from '../core/tasks.js';
+import { duplicateOf, duplicateMessage, resolveSuggestion } from '../core/patterns.js';
 import { parseQuickAdd } from '../core/quickadd.js';
 
 export function installDemoBridge() {
@@ -26,16 +27,32 @@ export function installDemoBridge() {
   const patch = (id, f) => { tasks = tasks.map((t) => (t.id === id ? { ...t, ...f } : t)); changed(); };
   let settings = { ...DEFAULT_SETTINGS };
 
+  const confirmDuplicate = candidate => {
+    const match = duplicateOf(tasks, candidate);
+    return !match || window.confirm(duplicateMessage(match) + ' Keep both tasks?');
+  };
   const handlers = {
     'data:get': () => ({
       tasks: tasks.filter((t) => !t.deleted), settings, version: '1.0.0', lastMail: null, hasUpdateToken: false,
       updateStatus: { state: 'idle' }, platform: 'demo',
     }),
-    'task:add': (input) => { const t = makeTask(typeof input === 'string' ? parseQuickAdd(input) : input); tasks.push(t); changed(); return t; },
+    'task:add': (input) => {
+      const t = makeTask(typeof input === 'string' ? parseQuickAdd(input) : input);
+      if (!t.template && !confirmDuplicate(t)) return null;
+      tasks.push(t); changed(); return t;
+    },
+    'task:pattern': (suggestion, accept) => {
+      const next = resolveSuggestion(tasks, suggestion, accept);
+      if (!next) return false;
+      tasks = next; changed(); return true;
+    },
     'task:update': (id, f, expectedDue) => {
       const task = tasks.find(t => t.id === id);
       if (!task || !isOpen(task) || task.due !== expectedDue) return false;
-      patch(id, editTask(task, f));
+      const edited = editTask(task, f);
+      if ((edited.title !== task.title || edited.due !== task.due) &&
+          !confirmDuplicate({ ...task, ...edited })) return null;
+      patch(id, edited);
       return true;
     },
     'task:mark': (id, f) => patch(id, f),

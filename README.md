@@ -10,6 +10,14 @@ A Windows to-do list that keeps nudging until tasks are done.
 - **From Outlook**: select an email in Outlook, click the button in Nudge, and it becomes a task linked to that email.
 - All data stays on this computer, in `%APPDATA%\Nudge` (`tasks.json`, latest save for each of the last 14 active days in `backups\`). No cloud account.
 
+## Duplicate warnings and repeat suggestions in 1.3.0
+
+Nudge checks open tasks when you add a task, import an Outlook message, or change a title or due date. It ignores case, punctuation, extra spaces and an optional “the” between words. Distinct dates are allowed for separate one-off tasks. Reimporting the same Outlook message also triggers a warning. Choose **Cancel** to keep the original or **Add anyway** to keep both.
+
+Today and Done can suggest a repeating task after three completed one-off tasks with matching titles on distinct regularly spaced dates. Nudge uses the due date, or the local completion date for undated tasks. It checks for daily, weekday, weekly, monthly and yearly patterns. The time carries over only when all three times match. Existing open tasks with the same title, deleted tasks, Outlook imports, templates and completed repeat rounds do not generate a new series.
+
+**Set repeat** creates a fresh task for the displayed date. It leaves completed tasks in Done and excludes old notes and checklists. **Dismiss** hides that suggestion until new history appears. These checks run entirely on your computer.
+
 ## Reminder rules in 1.2.2
 
 - Quick add understands `Call every Friday 3pm`. Use `06:30` for early morning. Nudge reads an ambiguous `2:30` as 14:30.

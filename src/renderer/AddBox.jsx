@@ -34,7 +34,7 @@ export default function AddBox({ now, size = 'large', onOutlookResult, showOutlo
   const add = async () => {
     if (saving.current || !text.trim()) return;
     saving.current = true;
-    try { await call('task:add', text); }
+    try { if (!await call('task:add', text)) return; }
     finally { saving.current = false; }
     setText(current => current === text ? '' : current);
   };

@@ -9,6 +9,7 @@ import { runHelper, explainError } from './windows-helpers.js';
 import {
   makeTask, editTask, complete, isOpen, popupSelection, shouldNag, summaryDue, newlyOverdue, overdueMailKey, ymd, views,
 } from '../src/core/tasks.js';
+import { duplicateOf, duplicateMessage, resolveSuggestion } from '../src/core/patterns.js';
 import { parseQuickAdd } from '../src/core/quickadd.js';
 import { summaryMail, overdueMail, testMail } from '../src/core/mail.js';
 
@@ -117,7 +118,7 @@ function showQuickAdd() {
   });
   load(quickWin, 'quick');
   quickWin.once('ready-to-show', () => { quickWin.show(); quickWin.focus(); });
-  quickWin.on('blur', () => quickWin?.close());
+  quickWin.on('blur', () => { if (!checkingDuplicate) quickWin?.close(); });
   quickWin.on('closed', () => { quickWin = null; });
 }
 
@@ -165,6 +166,21 @@ function snooze(ids, minutes, until) {
   changed();
 }
 
+let checkingDuplicate = false;
+function confirmDuplicate(candidate, action) {
+  const match = duplicateOf(store.tasks, candidate);
+  if (!match) return true;
+  checkingDuplicate = true;
+  try {
+    return dialog.showMessageBoxSync(BrowserWindow.getFocusedWindow() ?? mainWin, {
+      type: 'question', title: 'Possible duplicate', message: duplicateMessage(match),
+      detail: 'Keep both tasks?', buttons: ['Cancel', action], defaultId: 0, cancelId: 0,
+    }) === 1;
+  } finally {
+    checkingDuplicate = false;
+  }
+}
+
 function addTask(input) {
   const fields = typeof input === 'string' ? parseQuickAdd(input, new Date()) : input;
   if (!fields.title?.trim()) return null;
@@ -172,6 +188,7 @@ function addTask(input) {
     const existing = store.tasks.find(t => isOpen(t) && t.template === fields.template);
     if (existing) return existing;
   }
+  if (!fields.template && !confirmDuplicate(fields, 'Add anyway')) return null;
   const t = makeTask(fields);
   store.tasks.push(t);
   changed();
@@ -342,10 +359,20 @@ const handlers = {
     platform: process.platform,
   }),
   'task:add': (input) => addTask(input),
+  'task:pattern': (suggestion, accept) => {
+    const tasks = resolveSuggestion(store.tasks, suggestion, accept);
+    if (!tasks) return false;
+    store.tasks = tasks;
+    changed();
+    return true;
+  },
   'task:update': (id, fields, expectedDue) => {
     const t = find(id);
     if (!t || !isOpen(t) || t.due !== expectedDue) return false;
-    patch(id, editTask(t, fields)); changed();
+    const edited = editTask(t, fields);
+    if ((edited.title !== t.title || edited.due !== t.due) &&
+        !confirmDuplicate({ ...t, ...edited }, 'Save anyway')) return null;
+    patch(id, edited); changed();
     return true;
   },
   // Star and checklist ticks: no reschedule, so a snooze stays in place.
@@ -379,7 +406,7 @@ const handlers = {
     const r = await runHelper('selected', {}, 30_000);
     if (!r.ok) return { ok: false, error: explainError(r.error) };
     const t = addTask({ title: r.subject || '(no subject)', mail: { entryId: r.entryId, storeId: r.storeId, from: r.from } });
-    return { ok: true, task: t };
+    return t ? { ok: true, task: t } : null;
   },
   'outlook:open': async (mail) => { const r = await runHelper('open', mail, 30_000); return r.ok ? r : { ok: false, error: explainError(r.error) }; },
   'update:setToken': (token) => {

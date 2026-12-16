@@ -10,6 +10,7 @@ import {
   CheckmarkCircle20Regular, CheckmarkCircle20Filled, Settings20Regular, Settings20Filled, Dismiss16Regular, bundleIcon,
   CheckmarkStarburst24Regular, Search20Regular,
 } from '@fluentui/react-icons';
+import { repeatSuggestion } from '../core/patterns.js';
 import { views, parseYmd, ymd, isSnoozed } from '../core/tasks.js';
 import { useNudge, call } from './useNudge.js';
 import TaskRow from './TaskRow.jsx';
@@ -35,7 +36,7 @@ const useStyles = makeStyles({
   },
   navSelected: { backgroundColor: 'var(--nudge-layer)', ':hover': { backgroundColor: 'var(--nudge-layer)' } },
   brand: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalS} ${tokens.spacingVerticalM}` },
-  main: { flexGrow: 1, overflowY: 'auto', padding: `${tokens.spacingVerticalXXXL} ${tokens.spacingHorizontalXXXL} ${tokens.spacingVerticalXXXL} ${tokens.spacingHorizontalXL}` },
+  main: { minWidth: 0, flexGrow: 1, overflowY: 'auto', padding: `${tokens.spacingVerticalXXXL} ${tokens.spacingHorizontalXXXL} ${tokens.spacingVerticalXXXL} ${tokens.spacingHorizontalXL}` },
   column: { maxWidth: '780px', display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXL },
   head: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS },
   title: { fontFamily: "'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif", letterSpacing: '-0.01em' },
@@ -188,7 +189,17 @@ export default function App() {
   const leftToday = v.overdue.length + v.today.length;
   const totalToday = leftToday + v.doneToday.length;
   const onDeleted = (t) => setNotice({ intent: 'info', text: `Deleted “${t.title}”.`, undo: t.id });
-  const onOutlook = (r) => setNotice(r.ok ? { intent: 'success', text: `Added “${r.task.title}” to Inbox.` } : { intent: 'error', text: r.error });
+  const onOutlook = (r) => r && setNotice(r.ok ? { intent: 'success', text: `Added “${r.task.title}” to Inbox.` } : { intent: 'error', text: r.error });
+
+  const suggestion = !notice && !tourDue && (page === 'today' || page === 'done')
+    ? repeatSuggestion(data.tasks, now) : null;
+  const respond = async accept => {
+    if (!await call('task:pattern', suggestion, accept)) {
+      setNotice({ intent: 'info', text: 'The task list changed. No repeat was added.' });
+    } else if (accept) {
+      setNotice({ intent: 'success', text: 'Added “' + suggestion.title + '” as a repeating task.' });
+    }
+  };
 
   const upcomingByDay = Object.entries(v.upcoming.reduce((acc, t) => ((acc[t.due] ??= []).push(t), acc), {}));
 
@@ -287,6 +298,17 @@ export default function App() {
                 containerAction={<Button appearance="transparent" aria-label="Dismiss" icon={<Dismiss16Regular />} onClick={() => setNotice(null)} />}
               >
                 {notice.undo && <Button onClick={async () => { await call('task:restore', notice.undo); setNotice(null); }}>Undo</Button>}
+              </MessageBarActions>
+            </MessageBar>
+          )}
+          {suggestion && (
+            <MessageBar intent="info" layout="multiline">
+              <MessageBarBody style={{ overflowWrap: 'anywhere' }}>
+                You’ve completed “{suggestion.title}” three times. Repeat {suggestion.repeat === 'weekdays' ? 'on weekdays' : suggestion.repeat} starting {dayHeading(suggestion.due)}{suggestion.time && ' at ' + suggestion.time}?
+              </MessageBarBody>
+              <MessageBarActions>
+                <Button onClick={() => respond(false)}>Dismiss</Button>
+                <Button appearance="primary" onClick={() => respond(true)}>Set repeat</Button>
               </MessageBarActions>
             </MessageBar>
           )}
