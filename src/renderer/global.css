@@ -1,0 +1,3 @@
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+::selection { background: #0f6cbd; color: #fff; }

@@ -1,0 +1,80 @@
+{
+  "name": "nudge",
+  "productName": "Nudge",
+  "version": "1.0.0",
+  "description": "A to-do list that keeps nudging until tasks are done.",
+  "type": "module",
+  "main": "electron/main.js",
+  "author": "phip180",
+  "private": true,
+  "scripts": {
+    "dev": "vite build && electron .",
+    "build": "vite build",
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist:win": "vite build && electron-builder --win --x64 --publish never"
+  },
+  "dependencies": {
+    "chrono-node": "^2.10.3",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@fluentui/react-components": "^9.75.3",
+    "@fluentui/react-datepicker-compat": "^0.6.42",
+    "@fluentui/react-icons": "^2.0.348",
+    "@fluentui/react-timepicker-compat": "^0.4.44",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "fast-check": "^4.11.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.4"
+  },
+  "build": {
+    "appId": "com.phip180.nudge",
+    "productName": "Nudge",
+    "copyright": "Private software",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**",
+      "src/core/**",
+      "dist/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Nudge",
+      "runAfterFinish": true,
+      "artifactName": "Nudge-Setup-${version}.exe"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "phip180",
+        "repo": "nudge",
+        "private": true,
+        "releaseType": "release"
+      }
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+# Nudge
+
+A Windows to-do list that keeps nudging until tasks are done.
+
+- One list: **Today** (overdue first), **Upcoming**, **Inbox** (no date yet), **Done**.
+- A pop-up when you sign in or unlock the computer, showing what is overdue and due today. It has to be answered: **Done**, **Snooze**, or **Open Nudge**. Closing it brings it back after 15 minutes.
+- While something is overdue, the pop-up comes back every hour. It waits while you are presenting or in a full-screen app.
+- Emails through **classic Outlook** on the same computer: a morning summary and one email when a task becomes overdue.
+- **Ctrl + Alt + N** from anywhere opens quick add. Type plain words: `Call Musoke about the audit Friday 3pm`, `VAT return on the 15th every month`, `Board pack 5/1` (day first).
+- **From Outlook**: select an email in Outlook, click the button in Nudge, and it becomes a task linked to that email.
+- All data stays on this computer, in `%APPDATA%\Nudge` (`tasks.json`, a daily backup in `backups\`, last 14 kept). No cloud account.
+
+## Install (no admin rights needed)
+
+1. Download `Nudge-Setup-x.y.z.exe` from the latest release of this repository.
+2. Run it. Windows SmartScreen may warn because the installer is not code-signed: **More info → Run anyway**.
+3. Nudge installs for this user only, starts, and from then on starts at sign-in. Its icon sits by the clock.
+
+## First run on the office PC: checklist
+
+1. **Settings → Send a test email.** It should arrive in your inbox. If Nudge says it could not reach classic Outlook, this PC uses *New Outlook*, which cannot be automated this way (email and "From Outlook" stay off).
+2. If Outlook asks whether to allow a program to send email, note it: it depends on the antivirus status of the PC.
+3. Select an email in Outlook → in Nudge, **From Outlook** → then the envelope button on the new task should open that email.
+4. Lock (Win + L) and unlock: the pop-up appears if anything is due.
+5. Sign out and back in: Nudge starts and shows the pop-up.
+6. Start a PowerPoint slideshow with an overdue task: no pop-up until the slideshow ends.
+7. Ctrl + Alt + N from another program opens quick add.
+8. **Settings → Updates**: paste the GitHub token (below), then **Check for updates**.
+
+## Updates
+
+The repository is private, so the app needs a **fine-grained GitHub token** with read access to this one repository:
+
+GitHub → Settings → Developer settings → Fine-grained tokens → Generate. Repository access: only `nudge`. Permissions: **Contents: Read-only**. Paste it into Nudge → Settings → Updates. It is stored encrypted with Windows' own per-user encryption, never in the code.
+
+Releasing a new version (on the developer machine):
+
+```bash
+# 1. raise "version" in package.json, then:
+npm run dist:win
+gh release create v1.0.1 release/Nudge-Setup-1.0.1.exe release/Nudge-Setup-1.0.1.exe.blockmap release/latest.yml -R phip180/nudge --title "Nudge 1.0.1" --notes "What changed"
+```
+
+Then on his PC: Settings → Check for updates → Restart and update.
+
+## Develop
+
+Requires Node 22+.
+
+```bash
+npm install
+npm test            # rules, dates, repeats, storage (node:test + fast-check)
+npm run dev         # build the screens and start the app (uses your real data folder)
+npx electron . --demo-dir=/some/empty/folder --popup   # scratch data, show the pop-up at once
+npx vite            # screens only in a browser, with made-up demo tasks
+npm run dist:win    # Windows installer into release/ (works from Linux too)
+```
+
+Layout:
+
+- `src/core/` — pure rules: due/overdue, repeats, what the pop-up shows, when to nag, quick-add parsing, email content. Shared by the app and the screens; covered by tests.
+- `electron/main.js` — tray, windows, scheduler (30 s tick), login/unlock pop-ups, emails, updates.
+- `electron/store.js` — JSON storage, atomic writes, daily backups, corrupt-file recovery.
+- `electron/windows-helpers.js` — PowerShell + Outlook COM: send mail, read the selected email, open an email, detect presentation mode. Input goes in as base64 JSON through an environment variable, never pasted into the script.
+- `src/renderer/` — React + Fluent UI v9 screens: main window, pop-up, quick add.
+
+Design notes and decisions: the project's notes vault, `Projects/Nudge/`.
