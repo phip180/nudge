@@ -64,7 +64,7 @@ Then on his PC: Settings → Check for updates → Restart and update.
 Nudge also runs as a normal app here (no Outlook, so no emails). Installed in `~/Apps/Nudge`, menu entry `~/.local/share/applications/nudge.desktop`, starts at login via `~/.config/autostart/nudge.desktop`, data in `~/.config/Nudge`. The in-app update button is Windows-only; to update here:
 
 ```bash
-cd ~/nudge && git pull && npm run dist:linux && pkill -x nudge; rm -rf ~/Apps/Nudge && cp -r release/linux-unpacked ~/Apps/Nudge && setsid ~/Apps/Nudge/nudge >/dev/null 2>&1 &
+cd ~/nudge && git pull && npx vite build && npx electron-builder --linux dir --x64 --publish never -c.directories.output=release/$(node -p "require('./package.json').version") && pkill -x nudge; rm -rf ~/Apps/Nudge && cp -r release/$(node -p "require('./package.json').version")/linux-unpacked ~/Apps/Nudge && setsid ~/Apps/Nudge/nudge >/dev/null 2>&1 &
 ```
 
 **One-time sandbox fix (Ubuntu 24.04+).** Ubuntu blocks Electron's sandbox for apps outside system folders, so a menu launch crashes with `FATAL: The SUID sandbox helper binary was found, but is not configured correctly`. Allow it once with an AppArmor rule (keeps the sandbox on, and survives updates because it follows the path):

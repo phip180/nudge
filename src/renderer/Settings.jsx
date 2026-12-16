@@ -104,18 +104,19 @@ export default function Settings({ data }) {
         <Subtitle2 id="h-ura">Tax deadlines (Uganda)</Subtitle2>
         <Text>
           Adds three starred tasks that repeat every month on the 15th, when URA expects last month’s PAYE,
-          withholding tax and VAT returns and payments.
+          withholding tax and VAT returns and payments. Turn off to remove them; finished ones stay in Done.
         </Text>
         {(() => {
-          const have = new Set(data.tasks.filter(isOpen).map((t) => t.template));
-          const missing = uraMonthlyReturns().filter((t) => !have.has(t.template));
+          const ura = uraMonthlyReturns();
+          const templates = new Set(ura.map((t) => t.template));
+          const open = data.tasks.filter((t) => isOpen(t) && templates.has(t.template));
+          const have = new Set(open.map((t) => t.template));
           return (
-            <div className={s.row}>
-              <Button appearance={missing.length ? 'primary' : 'secondary'} disabled={!missing.length}
-                onClick={async () => { for (const t of missing) await call('task:add', t); }}>
-                {missing.length ? 'Add URA monthly returns' : 'Added: see Upcoming'}
-              </Button>
-            </div>
+            <Switch label="Monthly URA returns" checked={open.length > 0}
+              onChange={async (_, d) => {
+                if (d.checked) { for (const t of ura) if (!have.has(t.template)) await call('task:add', t); }
+                else for (const t of open) await call('task:delete', t.id);
+              }} />
           );
         })()}
       </section>
