@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import {
   Field, Input, Switch, Button, Dropdown, Option, MessageBar, MessageBarBody, MessageBarTitle, Spinner, Text,
-  Subtitle2, Divider, makeStyles, tokens,
+  Subtitle2, makeStyles, tokens,
 } from '@fluentui/react-components';
 import { call } from './useNudge.js';
 
 const useStyles = makeStyles({
-  page: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalXXL, maxWidth: '560px' },
-  group: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM },
+  page: { display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalL, maxWidth: '620px' },
+  group: {
+    display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalM,
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXL} ${tokens.spacingVerticalXL}`,
+    backgroundColor: 'var(--nudge-layer)', border: '1px solid var(--nudge-layer-stroke)', borderRadius: tokens.borderRadiusXLarge,
+  },
   row: { display: 'flex', gap: tokens.spacingHorizontalS, alignItems: 'end' },
   grow: { flexGrow: 1 },
 });
@@ -81,8 +85,6 @@ export default function Settings({ data }) {
         )}
       </section>
 
-      <Divider />
-
       <section className={s.group} aria-labelledby="h-pop">
         <Subtitle2 id="h-pop">Pop-ups</Subtitle2>
         <Field label="While something is overdue, show the pop-up again every">
@@ -96,15 +98,11 @@ export default function Settings({ data }) {
         </Field>
       </section>
 
-      <Divider />
-
       <section className={s.group} aria-labelledby="h-gen">
         <Subtitle2 id="h-gen">General</Subtitle2>
         <Switch label="Start Nudge when I sign in to Windows" checked={st.openAtLogin} onChange={(_, d) => set({ openAtLogin: d.checked })} />
         <Text>Quick add from anywhere: <strong>Ctrl + Alt + N</strong></Text>
       </section>
-
-      <Divider />
 
       <section className={s.group} aria-labelledby="h-upd">
         <Subtitle2 id="h-upd">Updates</Subtitle2>

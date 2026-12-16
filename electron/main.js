@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, safeStorage, screen } from 'electron';
+import { app, BrowserWindow, Tray, Menu, ipcMain, powerMonitor, globalShortcut, nativeImage, nativeTheme, safeStorage, screen } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,15 +29,23 @@ let quitting = false;
 
 // ---------- windows ----------
 
+// Windows 11 22H2+ (build 22621) draws real Mica/Acrylic behind the window; elsewhere the
+// screens paint their own soft background.
+const GLASS = process.platform === 'win32' && Number(os.release().split('.')[2]) >= 22621;
+const material = (kind) => (GLASS ? { backgroundMaterial: kind, backgroundColor: '#00000000' } : {});
+// Borderless windows: on Windows keep the native frame (rounded corners, shadow) and hide only the title bar.
+const baseColor = () => (nativeTheme.shouldUseDarkColors ? '#202020' : '#f3f3f3');
+const borderless = process.platform === 'win32' ? { titleBarStyle: 'hidden' } : { frame: false };
+
 function load(win, view) {
-  win.loadFile(path.join(here, '..', 'dist', 'index.html'), { hash: view });
+  win.loadFile(path.join(here, '..', 'dist', 'index.html'), { hash: view, query: GLASS ? { glass: '1' } : {} });
 }
 
 function showMain() {
   if (!mainWin) {
     mainWin = new BrowserWindow({
       width: 980, height: 700, minWidth: 720, minHeight: 480, show: false, icon: ICON, title: 'Nudge',
-      autoHideMenuBar: true, backgroundColor: '#fafafa',
+      autoHideMenuBar: true, backgroundColor: baseColor(), ...material('mica'),
       webPreferences: { preload: path.join(here, 'preload.cjs') },
     });
     load(mainWin, 'main');
@@ -71,8 +79,8 @@ async function showPopup(reason) {
   const width = 520, height = Math.min(640, workArea.height - 80);
   popupWin = new BrowserWindow({
     width, height, x: workArea.x + Math.round((workArea.width - width) / 2), y: workArea.y + Math.round((workArea.height - height) / 2),
-    frame: false, resizable: false, minimizable: false, maximizable: false, skipTaskbar: false, alwaysOnTop: true,
-    show: false, icon: ICON, title: 'Nudge', backgroundColor: '#ffffff',
+    ...borderless, resizable: false, minimizable: false, maximizable: false, skipTaskbar: false, alwaysOnTop: true,
+    show: false, icon: ICON, title: 'Nudge', backgroundColor: baseColor(), ...material('acrylic'),
     webPreferences: { preload: path.join(here, 'preload.cjs') },
   });
   popupWin.setAlwaysOnTop(true, 'pop-up-menu');
@@ -92,7 +100,8 @@ function showQuickAdd() {
   const { workArea } = screen.getPrimaryDisplay();
   quickWin = new BrowserWindow({
     width: 560, height: 132, x: workArea.x + Math.round((workArea.width - 560) / 2), y: workArea.y + Math.round(workArea.height * 0.22),
-    frame: false, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, icon: ICON,
+    ...borderless, resizable: false, alwaysOnTop: true, skipTaskbar: true, show: false, icon: ICON,
+    backgroundColor: baseColor(), ...material('acrylic'),
     webPreferences: { preload: path.join(here, 'preload.cjs') },
   });
   load(quickWin, 'quick');

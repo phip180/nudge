@@ -7,18 +7,27 @@ import QuickAdd from './QuickAdd.jsx';
 import './global.css';
 
 const VIEWS = { main: App, popup: Popup, quick: QuickAdd };
+const GLASS = new URLSearchParams(location.search).get('glass') === '1';
+if (GLASS) document.documentElement.classList.add('glass');
+
+// Windows 11's own faces; Segoe UI and system sans are the fallbacks.
+const fonts = {
+  fontFamilyBase: "'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif",
+};
+const light = { ...webLightTheme, ...fonts };
+const dark = { ...webDarkTheme, ...fonts };
 
 function Root() {
-  const dark = window.matchMedia('(prefers-color-scheme: dark)');
-  const [isDark, setDark] = useState(dark.matches);
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  const [isDark, setDark] = useState(media.matches);
   useEffect(() => {
     const f = (e) => setDark(e.matches);
-    dark.addEventListener('change', f);
-    return () => dark.removeEventListener('change', f);
+    media.addEventListener('change', f);
+    return () => media.removeEventListener('change', f);
   }, []);
   const View = VIEWS[location.hash.slice(1)] ?? App;
   return (
-    <FluentProvider theme={isDark ? webDarkTheme : webLightTheme} style={{ height: '100%' }}>
+    <FluentProvider theme={isDark ? dark : light} style={{ height: '100%', background: 'transparent' }}>
       <View />
     </FluentProvider>
   );

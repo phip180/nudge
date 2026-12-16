@@ -7,10 +7,12 @@ import { ParsePreview } from './AddBox.jsx';
 const useStyles = makeStyles({
   shell: {
     height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: tokens.spacingVerticalS,
-    padding: tokens.spacingHorizontalL, backgroundColor: tokens.colorNeutralBackground1,
-    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke1}`,
+    justifyContent: 'center', padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
+    border: '1px solid var(--nudge-layer-stroke)',
   },
   hint: { color: tokens.colorNeutralForeground3, display: 'flex', justifyContent: 'space-between' },
+  input: { fontSize: tokens.fontSizeBase500, backgroundColor: 'var(--nudge-layer-strong)' },
+  row: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: tokens.spacingHorizontalM, minHeight: '24px' },
 });
 
 export default function QuickAdd() {
@@ -30,14 +32,16 @@ export default function QuickAdd() {
   return (
     <div className={s.shell}>
       <Input
-        size="large" autoFocus value={text} aria-label="New task"
+        className={s.input} size="large" autoFocus value={text} aria-label="New task"
         contentBefore={<Add24Regular />}
         placeholder="What do you need to do, and when?"
         onChange={(_, d) => setText(d.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
       />
-      <ParsePreview text={text} now={now} />
-      <Caption1 className={s.hint}><span>Enter to save</span><span>Esc to cancel</span></Caption1>
+      <div className={s.row}>
+        <ParsePreview text={text} now={now} />
+        <Caption1 className={s.hint}>Enter to save · Esc to cancel</Caption1>
+      </div>
     </div>
   );
 }

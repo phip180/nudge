@@ -1,34 +1,58 @@
+import { useState } from 'react';
 import {
   Checkbox, Text, Caption1, Button, Menu, MenuTrigger, MenuPopover, MenuList, MenuItem, Tooltip,
   makeStyles, tokens, mergeClasses,
 } from '@fluentui/react-components';
 import {
-  ArrowRepeatAll16Regular, Checkmark20Regular, Mail16Regular, Snooze20Regular, Edit20Regular, Delete20Regular, Note16Regular,
+  ArrowRepeatAll16Regular, Checkmark20Regular, Mail16Regular, Snooze20Regular, Edit20Regular, Delete20Regular,
+  Note16Regular, Clock16Regular,
 } from '@fluentui/react-icons';
 import { describeDue, isOverdue } from '../core/tasks.js';
 import { call } from './useNudge.js';
 import { snoozeChoices } from './snooze.js';
+
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LEAVE_MS = 260;
 
 const useStyles = makeStyles({
   row: {
     display: 'grid',
     gridTemplateColumns: 'auto 1fr auto',
     alignItems: 'center',
-    columnGap: tokens.spacingHorizontalS,
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalS}`,
-    borderRadius: tokens.borderRadiusMedium,
-    ':hover': { backgroundColor: tokens.colorSubtleBackgroundHover },
-    ':focus-within': { backgroundColor: tokens.colorSubtleBackgroundHover },
+    columnGap: tokens.spacingHorizontalM,
+    minHeight: '52px',
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+    borderRadius: tokens.borderRadiusLarge,
+    transitionProperty: 'background-color, opacity, transform',
+    transitionDuration: '160ms',
+    transitionTimingFunction: tokens.curveDecelerateMid,
+    ':hover': { backgroundColor: 'var(--nudge-row-hover)' },
+    ':focus-within': { backgroundColor: 'var(--nudge-row-hover)' },
+    ':hover .nudge-quiet': { opacity: 1 },
+    ':focus-within .nudge-quiet': { opacity: 1 },
   },
-  body: { display: 'flex', flexDirection: 'column', minWidth: 0, cursor: 'pointer' },
-  title: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-  lateRow: { backgroundColor: tokens.colorPaletteRedBackground1, ':hover': { backgroundColor: tokens.colorPaletteRedBackground2 } },
+  // Done: the row settles out instead of vanishing, so he sees what he just finished.
+  leaving: {
+    opacity: 0,
+    transform: 'translateX(12px)',
+    transitionDuration: `${LEAVE_MS}ms`,
+    transitionTimingFunction: tokens.curveAccelerateMid,
+  },
+  lateRow: {
+    backgroundColor: 'var(--nudge-late-row)',
+    ':hover': { backgroundColor: 'var(--nudge-late-row-hover)' },
+    ':focus-within': { backgroundColor: 'var(--nudge-late-row-hover)' },
+  },
+  body: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, cursor: 'pointer', outlineStyle: 'none' },
+  title: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: tokens.fontSizeBase400, lineHeight: tokens.lineHeightBase400 },
   lateTitle: { fontWeight: tokens.fontWeightSemibold },
   doneTitle: { textDecorationLine: 'line-through', color: tokens.colorNeutralForeground3 },
-  meta: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalS, color: tokens.colorNeutralForeground3 },
+  meta: { display: 'flex', alignItems: 'center', gap: tokens.spacingHorizontalM, color: tokens.colorNeutralForeground3 },
   late: { color: tokens.colorPaletteRedForeground1, fontWeight: tokens.fontWeightSemibold },
-  icon: { display: 'inline-flex', alignItems: 'center', gap: '2px' },
-  actions: { display: 'flex', gap: tokens.spacingHorizontalXXS },
+  icon: { display: 'inline-flex', alignItems: 'center', gap: '3px' },
+  actions: { display: 'flex', gap: tokens.spacingHorizontalXS },
+  // Edit and delete show on hover or keyboard focus, so a long list stays calm.
+  quiet: { opacity: 0, transitionProperty: 'opacity', transitionDuration: '120ms' },
 });
 
 export function SnoozeMenu({ ids, now, appearance = 'subtle', label }) {
@@ -54,28 +78,43 @@ export function SnoozeMenu({ ids, now, appearance = 'subtle', label }) {
 
 export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
   const s = useStyles();
+  const [leaving, setLeaving] = useState(false);
   const late = isOverdue(task, now);
+  const finish = () => {
+    setLeaving(true);
+    setTimeout(() => call('task:complete', task.id), reduceMotion() ? 0 : LEAVE_MS);
+  };
   const del = async () => { await call('task:delete', task.id); onDeleted?.(task); };
   // Under "Due today" a plain "Today" says nothing new.
   const dueToday = !task.done && !late && task.due && !task.time && describeDue(task, now) === 'Today';
-  const due = task.done ? `Done ${new Date(task.doneAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : describeDue(task, now);
+  const due = task.done
+    ? `Done ${new Date(task.doneAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+    : describeDue(task, now);
+  const quiet = mergeClasses(s.quiet, 'nudge-quiet');
+
   return (
-    <div className={mergeClasses(s.row, late && s.lateRow)}>
-      {compact ? <span /> : <Checkbox
-        shape="circular"
-        size="large"
-        checked={task.done}
-        aria-label={task.done ? `Reopen ${task.title}` : `Mark ${task.title} done`}
-        onChange={() => call(task.done ? 'task:reopen' : 'task:complete', task.id)}
-      />}
+    <div className={mergeClasses(s.row, late && s.lateRow, leaving && s.leaving)}>
+      {compact ? <span /> : (
+        <Checkbox
+          shape="circular"
+          size="large"
+          checked={task.done || leaving}
+          aria-label={task.done ? `Reopen ${task.title}` : `Mark ${task.title} done`}
+          onChange={() => (task.done ? call('task:reopen', task.id) : finish())}
+        />
+      )}
       <div className={s.body} onClick={() => onEdit?.(task)} role={onEdit ? 'button' : undefined}
         tabIndex={onEdit ? 0 : undefined} onKeyDown={(e) => { if (onEdit && e.key === 'Enter') onEdit(task); }}>
         <Text className={mergeClasses(s.title, late && s.lateTitle, task.done && s.doneTitle)}>{task.title}</Text>
         <Caption1 className={s.meta}>
-          {!dueToday && <span className={late ? s.late : undefined}>{due}</span>}
+          {!dueToday && (
+            <span className={mergeClasses(s.icon, late && s.late)}>
+              {task.time && !task.done && <Clock16Regular aria-hidden />}{due}
+            </span>
+          )}
           {task.repeat && <span className={s.icon}><ArrowRepeatAll16Regular aria-label="Repeats" />{task.repeat}</span>}
           {task.mail && <span className={s.icon}><Mail16Regular aria-label="From email" />{task.mail.from || 'Email'}</span>}
-          {task.note && !compact && <span className={s.icon}><Note16Regular aria-label="Has a note" /></span>}
+          {task.note && !compact && <span className={s.icon}><Note16Regular aria-hidden />Note</span>}
         </Caption1>
       </div>
       {!task.done && (
@@ -87,23 +126,23 @@ export default function TaskRow({ task, now, onEdit, compact, onDeleted }) {
           )}
           <SnoozeMenu ids={[task.id]} now={now} label={compact ? 'Snooze' : undefined} appearance={compact ? 'secondary' : 'subtle'} />
           {compact && (
-            <Button appearance="secondary" icon={<Checkmark20Regular />} onClick={() => call('task:complete', task.id)}>Done</Button>
+            <Button appearance="secondary" icon={<Checkmark20Regular />} onClick={finish}>Done</Button>
           )}
           {!compact && onEdit && (
             <Tooltip content="Edit" relationship="label">
-              <Button appearance="subtle" icon={<Edit20Regular />} onClick={() => onEdit(task)} />
+              <Button className={quiet} appearance="subtle" icon={<Edit20Regular />} onClick={() => onEdit(task)} />
             </Tooltip>
           )}
           {!compact && (
             <Tooltip content="Delete" relationship="label">
-              <Button appearance="subtle" icon={<Delete20Regular />} onClick={del} />
+              <Button className={quiet} appearance="subtle" icon={<Delete20Regular />} onClick={del} />
             </Tooltip>
           )}
         </div>
       )}
       {task.done && !compact && (
         <Tooltip content="Delete" relationship="label">
-          <Button appearance="subtle" icon={<Delete20Regular />} onClick={del} />
+          <Button className={quiet} appearance="subtle" icon={<Delete20Regular />} onClick={del} />
         </Tooltip>
       )}
     </div>

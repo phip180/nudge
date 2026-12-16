@@ -1,3 +1,45 @@
+/* Windows 11 layering: a base (real Mica/Acrylic on Windows 11, painted elsewhere) with
+   translucent "layer" surfaces on top, each edged with a hairline stroke. */
+:root {
+  --nudge-base: #f3f3f3;
+  --nudge-base-art:
+    radial-gradient(1200px 600px at 0% 0%, rgb(15 108 189 / 0.10), transparent 60%),
+    radial-gradient(900px 500px at 100% 100%, rgb(247 99 12 / 0.06), transparent 60%);
+  --nudge-layer: rgb(255 255 255 / 0.72);
+  --nudge-layer-strong: rgb(255 255 255 / 0.9);
+  --nudge-layer-stroke: rgb(0 0 0 / 0.06);
+  --nudge-row-hover: rgb(0 0 0 / 0.035);
+  --nudge-late-row: rgb(209 52 56 / 0.07);
+  --nudge-late-row-hover: rgb(209 52 56 / 0.11);
+  --nudge-shadow: 0 2px 4px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --nudge-base: #202020;
+    --nudge-base-art:
+      radial-gradient(1200px 600px at 0% 0%, rgb(71 158 245 / 0.14), transparent 60%),
+      radial-gradient(900px 500px at 100% 100%, rgb(247 99 12 / 0.07), transparent 60%);
+    --nudge-layer: rgb(255 255 255 / 0.045);
+    --nudge-layer-strong: rgb(44 44 44 / 0.92);
+    --nudge-layer-stroke: rgb(255 255 255 / 0.07);
+    --nudge-row-hover: rgb(255 255 255 / 0.05);
+    --nudge-late-row: rgb(255 99 104 / 0.10);
+    --nudge-late-row-hover: rgb(255 99 104 / 0.15);
+    --nudge-shadow: 0 2px 4px rgb(0 0 0 / 0.2), 0 8px 24px rgb(0 0 0 / 0.28);
+    color-scheme: dark;
+  }
+}
+
 html, body, #root { height: 100%; margin: 0; }
-body { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+body {
+  overflow: hidden;
+  background: var(--nudge-base-art), var(--nudge-base);
+}
+/* Real glass: let the system material show through. */
+html.glass body { background: transparent; }
+html.glass { --nudge-base: transparent; }
+
 ::selection { background: #0f6cbd; color: #fff; }
+* { scrollbar-width: thin; scrollbar-color: rgb(128 128 128 / 0.45) transparent; }
+:focus-visible { outline-offset: 2px; }
